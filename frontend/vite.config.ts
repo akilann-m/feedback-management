@@ -8,6 +8,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     allowedHosts: [
+      'ventures-out-expanding-gnome.trycloudflare.com',
       'production-somerset-amended-senior.trycloudflare.com',
       '.trycloudflare.com'
     ],

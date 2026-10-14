@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     CLAMAV_POLICY: str = "required"  # "required" (fail-closed) or "off"
     
     # Backend URL
-    BACKEND_URL: str = "https://fighters-cigarette-cheats-vice.trycloudflare.com"
-    BACKEND_BASE_URL: str = "https://fighters-cigarette-cheats-vice.trycloudflare.com"
+    BACKEND_URL: str = "https://marble-ohio-highlights-inf.trycloudflare.com"
+    BACKEND_BASE_URL: str = "https://marble-ohio-highlights-inf.trycloudflare.com"
     
     # CORS
     CORS_ORIGINS: List[str] = [
@@ -49,7 +49,9 @@ class Settings(BaseSettings):
         "http://10.10.183.9:8000",
         "http://10.10.183.9:3000",
         "https://production-somerset-amended-senior.trycloudflare.com",
-        "https://fighters-cigarette-cheats-vice.trycloudflare.com"
+        "https://fighters-cigarette-cheats-vice.trycloudflare.com",
+        "https://ventures-out-expanding-gnome.trycloudflare.com",
+        "https://marble-ohio-highlights-inf.trycloudflare.com"
     ]
 
     model_config = SettingsConfigDict(
