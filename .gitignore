@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+.pytest_cache/
+backend/.pytest_cache/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Build outputs
+dist/
+build/
+frontend/dist/
+frontend/dist-ssr/
+
+# Environment files
+.env
+frontend/.env
+*.env.local
+*.env.*.local
+
+# Database
+*.sqlite3
+*.db
+
+# Archives & Temporary files
+*.zip
+test.png
+*.log
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
