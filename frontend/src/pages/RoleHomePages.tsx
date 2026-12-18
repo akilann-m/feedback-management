@@ -42,7 +42,7 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '14px', marginBottom: '24px' }}>
           {projects.map((p) => (
-            <div key={p.id} className="ops-card dev-anim" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div key={p.id} className="ops-card ops-card-lift dev-anim" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
                 {p.space_type && (
@@ -142,7 +142,7 @@ export const ClientPortalPage: React.FC<{
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '16px', marginBottom: '24px' }}>
           {projects.map((p) => (
-            <div key={p.id} className="ops-card cli-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div key={p.id} className="ops-card ops-card-lift cli-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Layers size={16} color="var(--primary)" />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { TicketRow } from '../../api/tickets';
+import { useListRowRipple } from '../../lib/motion';
 
 interface Props {
   isClient: boolean;
@@ -27,6 +28,8 @@ export const TicketTable: React.FC<Props> = ({
   onToggleSort,
   onSelectTicket,
 }) => {
+  const tableRef = useListRowRipple('tbody tr', [tickets.length, sortBy, sortDir]);
+
   const renderSortHeader = (label: string, field: string, minWidth?: string) => {
     const active = sortBy === field;
     return (
@@ -64,7 +67,7 @@ export const TicketTable: React.FC<Props> = ({
   };
 
   return (
-    <div className="ops-card fb-anim" style={{ padding: 0, overflowX: 'auto' }}>
+    <div ref={tableRef} className="ops-card fb-anim" style={{ padding: 0, overflowX: 'auto' }}>
       <table className="ops-table">
         <thead>
           <tr>

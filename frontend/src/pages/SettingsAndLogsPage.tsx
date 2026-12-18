@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Clock, Shield, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useStaggerEntrance } from '../lib/motion';
+import { useStaggerEntrance, useTabPanelTransition } from '../lib/motion';
 import { WorkflowStatusesTab } from '../features/settings/WorkflowStatusesTab';
 import { RolesMatrixTab } from '../features/settings/RolesMatrixTab';
 import { MailboxesTab } from '../features/settings/MailboxesTab';
@@ -10,7 +10,8 @@ import { AuditAndEmailLogsTab } from '../features/settings/AuditAndEmailLogsTab'
 export const SettingsAndLogsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const [tab, setTab] = useState<'statuses' | 'roles' | 'mailboxes' | 'logs'>('statuses');
-  const animRef = useStaggerEntrance('.set-anim', [tab]);
+  const animRef = useStaggerEntrance('.set-anim', []);
+  const tabRef = useTabPanelTransition(tab);
 
   return (
     <div ref={animRef} className="page-canvas">
@@ -35,10 +36,12 @@ export const SettingsAndLogsPage: React.FC = () => {
         </button>
       </div>
 
-      {tab === 'statuses' && <WorkflowStatusesTab />}
-      {tab === 'roles' && <RolesMatrixTab />}
-      {tab === 'mailboxes' && <MailboxesTab />}
-      {tab === 'logs' && <AuditAndEmailLogsTab />}
+      <div ref={tabRef}>
+        {tab === 'statuses' && <WorkflowStatusesTab />}
+        {tab === 'roles' && <RolesMatrixTab />}
+        {tab === 'mailboxes' && <MailboxesTab />}
+        {tab === 'logs' && <AuditAndEmailLogsTab />}
+      </div>
     </div>
   );
 };

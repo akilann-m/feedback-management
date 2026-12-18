@@ -5,7 +5,7 @@ import type { UserProfile } from '../api/auth';
 import { apiFetch } from '../api/client';
 import type { ProjectItem } from '../api/projects';
 import { useAuth } from '../context/AuthContext';
-import { useStaggerEntrance } from '../lib/motion';
+import { useStaggerEntrance, useTabPanelTransition } from '../lib/motion';
 import { ProfileDetailsTab } from '../features/profile/ProfileDetailsTab';
 import { ProfileHeaderCard } from '../features/profile/ProfileHeaderCard';
 import { RoleTeamsProjectsTab } from '../features/profile/RoleTeamsProjectsTab';
@@ -32,7 +32,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
     (u) => u.id !== user.id && u.role.dashboard_archetype !== 'client'
   );
   const projects = projectsRes?.data || [];
-  const ref = useStaggerEntrance('.profile-anim', [tab]);
+  const ref = useStaggerEntrance('.profile-anim', []);
+  const tabRef = useTabPanelTransition(tab);
 
   return (
     <div ref={ref} className="page-canvas" style={{ maxWidth: '1080px' }}>
@@ -53,11 +54,13 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
         </button>
       </div>
 
-      {tab === 'profile' && (
-        <ProfileDetailsTab user={user} isClient={isClient} backupCandidates={backupCandidates} />
-      )}
-      {tab === 'security' && <SecurityPreferencesTab user={user} />}
-      {tab === 'access' && <RoleTeamsProjectsTab user={user} projects={projects} isClient={isClient} />}
+      <div ref={tabRef}>
+        {tab === 'profile' && (
+          <ProfileDetailsTab user={user} isClient={isClient} backupCandidates={backupCandidates} />
+        )}
+        {tab === 'security' && <SecurityPreferencesTab user={user} />}
+        {tab === 'access' && <RoleTeamsProjectsTab user={user} projects={projects} isClient={isClient} />}
+      </div>
     </div>
   );
 };

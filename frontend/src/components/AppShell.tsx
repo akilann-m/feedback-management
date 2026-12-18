@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ListChecks,
@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSidebarEntrance, useTabPanelTransition } from '../lib/motion';
 import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 interface AppShellProps {
@@ -21,6 +22,9 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) => {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const sidebarRef = useSidebarEntrance();
+  const pageRef = useTabPanelTransition(location.pathname);
 
   if (!user) return null;
 
@@ -79,8 +83,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
   return (
     <div className="app-container">
       {/* Sidebar */}
-      <aside className="sidebar">
+      <aside ref={sidebarRef} className="sidebar">
         <div
+          className="sb-anim"
           style={{
             padding: '18px 18px 14px',
             display: 'flex',
@@ -141,6 +146,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  className="sb-anim"
                   style={({ isActive }) => ({
                     display: 'flex',
                     alignItems: 'center',
@@ -164,6 +170,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
 
         {/* User Footer */}
         <div
+          className="sb-anim"
           style={{
             padding: '12px',
             borderTop: '1px solid var(--border-sidebar)',
@@ -265,7 +272,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
           </div>
         </header>
 
-        <main style={{ flex: 1 }}>{children}</main>
+        <main ref={pageRef} style={{ flex: 1 }}>{children}</main>
       </div>
     </div>
   );
