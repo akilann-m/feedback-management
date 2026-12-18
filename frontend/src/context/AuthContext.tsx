@@ -1,0 +1,144 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { apiFetch, UserProfile } from '../lib/api';
+
+export interface ProfileUpdatePayload {
+  name?: string;
+  username?: string;
+  email?: string;
+  shift?: string;
+  availability?: UserProfile['availability'];
+  backup_assignee_id?: string;
+  job_title?: string;
+  phone?: string;
+  timezone?: string;
+  status_note?: string;
+  theme?: 'dark' | 'light';
+  notify_on_assign?: boolean;
+  notify_on_status_change?: boolean;
+}
+
+interface AuthContextValue {
+  user: UserProfile | null;
+  loading: boolean;
+  theme: 'dark' | 'light';
+  login: (identifier: string, password: string) => Promise<UserProfile>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  toggleTheme: () => Promise<void>;
+  setAvailability: (availability: UserProfile['availability']) => Promise<void>;
+  updateProfile: (payload: ProfileUpdatePayload) => Promise<UserProfile>;
+  hasPermission: (key: string) => boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('opsdesk_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('opsdesk_theme', theme);
+  }, [theme]);
+
+  const refreshUser = async () => {
+    try {
+      const res = await apiFetch<{ user: UserProfile }>('/auth/me');
+      setUser(res.user);
+      if (res.user.preferences?.theme === 'dark' || res.user.preferences?.theme === 'light') {
+        setTheme(res.user.preferences.theme);
+      }
+    } catch {
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshUser();
+  }, []);
+
+  const login = async (identifier: string, password: string): Promise<UserProfile> => {
+    const res = await apiFetch<{ user: UserProfile }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    });
+    setUser(res.user);
+    if (res.user.preferences?.theme === 'dark' || res.user.preferences?.theme === 'light') {
+      setTheme(res.user.preferences.theme);
+    }
+    return res.user;
+  };
+
+  const logout = async () => {
+    await apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
+    setUser(null);
+  };
+
+  const toggleTheme = async () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    if (user) {
+      await apiFetch('/auth/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ theme: next }),
+      }).catch(() => {});
+    }
+  };
+
+  const setAvailability = async (availability: UserProfile['availability']) => {
+    await apiFetch('/auth/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify({ availability }),
+    });
+    await refreshUser();
+  };
+
+  const updateProfile = async (payload: ProfileUpdatePayload): Promise<UserProfile> => {
+    const res = await apiFetch<{ user: UserProfile }>('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    setUser(res.user);
+    if (res.user.preferences?.theme === 'dark' || res.user.preferences?.theme === 'light') {
+      setTheme(res.user.preferences.theme);
+    }
+    return res.user;
+  };
+
+  const hasPermission = (key: string) => {
+    if (!user) return false;
+    if (user.role.slug === 'super_admin') return true;
+    return user.permissions.includes(key);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        theme,
+        login,
+        logout,
+        refreshUser,
+        toggleTheme,
+        setAvailability,
+        updateProfile,
+        hasPermission,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = (): AuthContextValue => {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+};

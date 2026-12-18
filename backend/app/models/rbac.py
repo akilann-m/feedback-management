@@ -1,0 +1,143 @@
+from __future__ import annotations
+import datetime
+import uuid
+from typing import Any, List, Optional
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dashboard_archetype: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="developer"
+    )  # admin | business_support | developer | client
+    ticket_form_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="developer"
+    )  # admin | business_support | developer | client
+    hierarchy_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=20)
+    is_system_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    permissions: Mapped[List["Permission"]] = relationship(
+        secondary="role_permissions", back_populates="roles", lazy="selectin"
+    )
+
+
+class Permission(Base):
+    __tablename__ = "permissions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(40), nullable=False, default="general")
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    roles: Mapped[List["Role"]] = relationship(
+        secondary="role_permissions", back_populates="permissions"
+    )
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+
+    role_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
+    permission_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    email: Mapped[str] = mapped_column(String(180), unique=True, nullable=False, index=True)
+    initials: Mapped[str] = mapped_column(String(8), nullable=False, default="US")
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False
+    )
+    seniority: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="na"
+    )  # lead | senior | junior | na
+    reports_to_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    availability: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="available"
+    )  # available | on_break | offline | on_leave
+    shift: Mapped[str] = mapped_column(String(80), nullable=False, default="Standard")
+    backup_assignee_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    preferences: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    role: Mapped["Role"] = relationship("Role", lazy="selectin")
+    reports_to: Mapped[Optional["User"]] = relationship(
+        "User", remote_side=[id], foreign_keys=[reports_to_id]
+    )
+    backup_assignee: Mapped[Optional["User"]] = relationship(
+        "User", remote_side=[id], foreign_keys=[backup_assignee_id]
+    )
+
+
+class Team(Base):
+    __tablename__ = "teams"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    team_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="developer"
+    )  # developer | business_support | admin | qa | mixed
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    lead_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    memberships: Mapped[List["TeamMembership"]] = relationship(
+        "TeamMembership", back_populates="team", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class TeamMembership(Base):
+    __tablename__ = "team_memberships"
+    __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_team_user"),)
+
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    team_role: Mapped[str] = mapped_column(String(32), nullable=False, default="member")
+    added_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    team: Mapped["Team"] = relationship("Team", back_populates="memberships")
+    user: Mapped["User"] = relationship("User", lazy="selectin")
