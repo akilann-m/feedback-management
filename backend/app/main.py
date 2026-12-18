@@ -1,32 +1,46 @@
+from __future__ import annotations
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.core.config import settings
-from app.modules.email_ingestion.router import router as email_router
-from app.modules.tickets.router import router as ticket_router
-from app.modules.team_shifts.router import router as shifts_router
-from app.modules.evidence_vault.router import router as evidence_router
+from app.core.security import get_redis
+from app.db.seed import seed_initial_data
+from app.db.session import AsyncSessionLocal
 from app.modules.audit_logging.router import router as audit_router
-from app.modules.sla_escalation.router import router as sla_router
-from app.modules.background_jobs.router import router as jobs_router
-from app.modules.email_notifications.router import router as notifications_router
-from app.modules.team_shifts.team_router import router as team_router
+from app.modules.auth.router import router as auth_router
+from app.modules.email_ingestion.router import router as email_ingestion_router
+from app.modules.email_notifications.router import router as email_notifications_router
+from app.modules.evidence_vault.router import router as evidence_router
+from app.modules.projects.router import router as projects_router
+from app.modules.rbac.router import router as rbac_router
+from app.modules.tickets.router import router as tickets_router
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    async with AsyncSessionLocal() as db:
+        await seed_initial_data(db)
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Enterprise Secure Client Email & Automatic Ticket Management System"
+    description="Dynamic Multi-Space Project, Manual Feedback & Business Support Platform",
+    lifespan=lifespan,
 )
 
-# Cross-Origin Resource Sharing (CORS)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"^https://.*\.trycloudflare\.com$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 @app.middleware("http")
 async def add_security_headers(request, call_next):
@@ -35,31 +49,40 @@ async def add_security_headers(request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(self), camera=()"
     return response
 
-# Mount Domain Routers under /api/v1
-app.include_router(email_router, prefix=settings.API_V1_STR)
-app.include_router(ticket_router, prefix=settings.API_V1_STR)
-app.include_router(shifts_router, prefix=settings.API_V1_STR)
+
+app.include_router(auth_router, prefix=settings.API_V1_STR)
+app.include_router(rbac_router, prefix=settings.API_V1_STR)
+app.include_router(projects_router, prefix=settings.API_V1_STR)
+app.include_router(tickets_router, prefix=settings.API_V1_STR)
+app.include_router(email_ingestion_router, prefix=settings.API_V1_STR)
+app.include_router(email_notifications_router, prefix=settings.API_V1_STR)
 app.include_router(evidence_router, prefix=settings.API_V1_STR)
 app.include_router(audit_router, prefix=settings.API_V1_STR)
-app.include_router(sla_router, prefix=settings.API_V1_STR)
-app.include_router(jobs_router, prefix=settings.API_V1_STR)
-app.include_router(notifications_router, prefix=settings.API_V1_STR)
-app.include_router(team_router, prefix=settings.API_V1_STR)
+
 
 @app.get(f"{settings.API_V1_STR}/health", tags=["Health"])
 async def health_check():
-    """System health check and operational status."""
+    db_ok = False
+    redis_ok = False
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT 1"))
+            db_ok = True
+    except Exception:
+        pass
+    try:
+        r = get_redis()
+        redis_ok = bool(await r.ping())
+    except Exception:
+        pass
     return {
-        "status": "healthy",
+        "status": "healthy" if (db_ok and redis_ok) else "degraded",
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
-        "zero_trust": "enforced",
-        "clamav_policy": settings.CLAMAV_POLICY
+        "postgres": db_ok,
+        "redis": redis_ok,
+        "ai_enabled": False,
+        "clamav_policy": settings.CLAMAV_POLICY,
     }
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8001, reload=True)

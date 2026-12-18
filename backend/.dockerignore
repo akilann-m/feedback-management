@@ -1,0 +1,6 @@
+__pycache__
+.pytest_cache
+*.pyc
+vault_storage
+.env
+opsdesk.db

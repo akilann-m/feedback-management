@@ -30,9 +30,11 @@ frontend/.env
 *.env.local
 *.env.*.local
 
-# Database
+# Database & Storage
 *.sqlite3
 *.db
+vault_storage/
+backend/vault_storage/
 
 # Archives & Temporary files
 *.zip

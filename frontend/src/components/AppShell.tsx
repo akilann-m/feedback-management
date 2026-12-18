@@ -1,0 +1,299 @@
+import React from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  ListChecks,
+  SlidersHorizontal,
+  FolderKanban,
+  LogOut,
+  Plus,
+  Sun,
+  Moon,
+  Layers,
+  Users,
+  ExternalLink,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+interface AppShellProps {
+  children: React.ReactNode;
+  onRaiseTicket: () => void;
+}
+
+export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) => {
+  const { user, theme, toggleTheme, logout, hasPermission } = useAuth();
+  const navigate = useNavigate();
+
+  if (!user) return null;
+
+  const archetype = user.role.dashboard_archetype;
+
+  const navItems: Array<{ to: string; label: string; icon: React.ComponentType<any>; show: boolean }> = [
+    {
+      to: '/admin',
+      label: 'Projects',
+      icon: FolderKanban,
+      show: archetype === 'admin' || hasPermission('project:create') || hasPermission('taxonomy:manage'),
+    },
+    {
+      to: '/support',
+      label: 'Project Pulse',
+      icon: LayoutDashboard,
+      show: archetype === 'business_support' || archetype === 'admin',
+    },
+    {
+      to: '/dev',
+      label: 'Developer Workspace',
+      icon: Layers,
+      show: archetype === 'developer',
+    },
+    {
+      to: '/client',
+      label: 'Client Portal',
+      icon: Users,
+      show: archetype === 'client',
+    },
+    {
+      to: '/feedback',
+      label: archetype === 'client' ? 'My Feedback' : 'Tickets',
+      icon: ListChecks,
+      show: true,
+    },
+    {
+      to: '/people',
+      label: 'People & Teams',
+      icon: Users,
+      show: archetype === 'admin' || hasPermission('user:manage') || hasPermission('team:manage'),
+    },
+    {
+      to: '/settings',
+      label: 'Settings',
+      icon: SlidersHorizontal,
+      show: archetype === 'admin' || hasPermission('status:manage') || hasPermission('audit:view'),
+    },
+  ];
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
+  return (
+    <div className="app-container">
+      {/* Sidebar */}
+      <aside className="sidebar">
+        <div
+          style={{
+            padding: '18px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: '1px solid var(--border-sidebar)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
+            <div
+              style={{
+                width: '28px',
+                height: '28px',
+                borderRadius: '7px',
+                backgroundColor: 'var(--primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Layers size={15} color="#fff" />
+            </div>
+            <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-on-dark)' }}>Opsdesk</span>
+          </div>
+          <span
+            style={{
+              fontSize: '10.5px',
+              fontFamily: 'JetBrains Mono, monospace',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              color: '#94a3b8',
+              padding: '2px 6px',
+              borderRadius: '4px',
+            }}
+          >
+            v3.0
+          </span>
+        </div>
+
+        <nav style={{ flex: 1, padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <div
+              style={{
+                fontSize: '10px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                color: 'var(--text-on-dark-muted)',
+                fontWeight: 600,
+                padding: '6px 10px',
+              }}
+            >
+            {user.role.name}
+          </div>
+
+          {navItems
+            .filter((i) => i.show)
+            .map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  style={({ isActive }) => ({
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '9px 12px',
+                    borderRadius: '6px',
+                    textDecoration: 'none',
+                    fontSize: '13px',
+                    fontWeight: isActive ? 600 : 500,
+                    backgroundColor: isActive ? 'var(--bg-sidebar-active)' : 'transparent',
+                    color: isActive ? 'var(--text-on-dark)' : 'var(--text-on-dark-muted)',
+                    transition: 'background-color 0.15s ease, color 0.15s ease',
+                  })}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+        </nav>
+
+        {/* User Footer */}
+        <div
+          style={{
+            padding: '12px',
+            borderTop: '1px solid var(--border-sidebar)',
+            backgroundColor: 'rgba(0,0,0,0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+          }}
+        >
+          <NavLink
+            to="/profile"
+            title="View & edit your profile and availability"
+            style={({ isActive }) => ({
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              minWidth: 0,
+              flex: 1,
+              padding: '5px 6px',
+              borderRadius: '6px',
+              textDecoration: 'none',
+              backgroundColor: isActive ? 'var(--bg-sidebar-active)' : 'transparent',
+              transition: 'background-color 0.15s ease',
+            })}
+          >
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                backgroundColor: 'var(--bg-sidebar-active)',
+                color: 'var(--text-on-dark)',
+                fontWeight: 700,
+                fontSize: '12px',
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              {user.initials}
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  right: 0,
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '50%',
+                  border: '2px solid #050b1a',
+                  backgroundColor:
+                    user.availability === 'available'
+                      ? 'var(--resolved-dot)'
+                      : user.availability === 'on_break'
+                        ? 'var(--high-dot)'
+                        : user.availability === 'on_leave'
+                          ? 'var(--urgent-dot)'
+                          : 'var(--low-dot)',
+                }}
+              />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-on-dark)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user.name}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--text-on-dark-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user.role.name} · {user.availability.replace('_', ' ')}
+              </div>
+            </div>
+          </NavLink>
+
+          <a
+            href="/profile"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open profile in new tab"
+            style={{
+              color: 'var(--text-on-dark-muted)',
+              padding: '5px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '4px',
+            }}
+          >
+            <ExternalLink size={14} />
+          </a>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign out"
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-on-dark-muted)', cursor: 'pointer', padding: '5px', display: 'inline-flex', alignItems: 'center' }}
+          >
+            <LogOut size={15} />
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="main-wrapper">
+        <header className="topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span className="badge badge-progress" style={{ textTransform: 'capitalize' }}>
+              {archetype.replace('_', ' ')} Portal
+            </span>
+            <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>
+              100% Manual Tracking · Dynamic Project Scoping
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button type="button" onClick={toggleTheme} className="btn-secondary" title="Toggle Dark / Light Theme">
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+
+            <button type="button" onClick={onRaiseTicket} className="btn-primary">
+              <Plus size={14} />
+              <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
+            </button>
+          </div>
+        </header>
+
+        <main style={{ flex: 1 }}>{children}</main>
+      </div>
+    </div>
+  );
+};

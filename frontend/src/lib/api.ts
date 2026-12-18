@@ -1,0 +1,189 @@
+export type Archetype = 'admin' | 'business_support' | 'developer' | 'client';
+export type SpaceType = 'internal' | 'external';
+export type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+export interface RoleSummary {
+  id: string;
+  slug: string;
+  name: string;
+  dashboard_archetype: Archetype;
+  ticket_form_mode: Archetype;
+  hierarchy_rank: number;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  seniority: string;
+  availability: 'available' | 'on_break' | 'offline' | 'on_leave';
+  shift: string;
+  reports_to_id?: string | null;
+  reports_to_name?: string | null;
+  backup_assignee_id?: string | null;
+  backup_assignee_name?: string | null;
+  preferences: {
+    theme?: 'dark' | 'light';
+    column_filters?: Record<string, string[]>;
+    notify_on_assign?: boolean;
+    notify_on_status_change?: boolean;
+    profile?: {
+      job_title?: string;
+      phone?: string;
+      timezone?: string;
+      status_note?: string;
+    };
+  };
+  role: RoleSummary;
+  permissions: string[];
+  teams: Array<{ id: string; name: string; team_type: string; team_role: string }>;
+}
+
+export interface ProjectItem {
+  id: string;
+  code: string;
+  name: string;
+  space_type: SpaceType;
+  client_org_name?: string | null;
+  description?: string | null;
+  status: string;
+  health_summary?: string | null;
+  custom_settings: Record<string, unknown>;
+  stats: { total: number; open: number; blocked: number; closed: number };
+  teams: Array<{ id: string; name: string; team_type: string }>;
+}
+
+export interface ProjectModuleItem {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  visibility: 'all' | 'internal_only';
+  default_team_id?: string | null;
+  default_assignee_id?: string | null;
+  sort_order: number;
+  status: 'active' | 'archived';
+  created_at: string;
+}
+
+export interface ProjectCategoryItem {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  visibility: 'all' | 'internal_only';
+  default_severity: Severity;
+  sort_order: number;
+  status: 'active' | 'archived';
+  created_at: string;
+}
+
+export interface WorkflowStatusItem {
+  id: string;
+  project_id?: string | null;
+  name: string;
+  description?: string | null;
+  client_label: string;
+  is_closed: boolean;
+  is_aging: boolean;
+  requires_deadline: boolean;
+  requires_remarks: boolean;
+  applies_to_feedback: boolean;
+  auto_close_hours?: number | null;
+  auto_target_status_name?: string | null;
+  sort_order: number;
+  status: 'active' | 'archived';
+}
+
+export interface TicketRow {
+  id: string;
+  serial_no: number;
+  ticket_number: string;
+  ticket_token: string;
+  project: { id: string; code: string; name: string; space_type: SpaceType };
+  module: { id: string; name: string } | null;
+  category: { id: string; name: string } | null;
+  status: {
+    id: string;
+    name: string;
+    raw_name: string;
+    client_label: string;
+    is_closed: boolean;
+    is_aging: boolean;
+    requires_deadline: boolean;
+    requires_remarks: boolean;
+  };
+  severity: Severity;
+  source: string;
+  raised_by_perspective: string;
+  subject: string;
+  original_description: string;
+  bs_translated_brief?: string | null;
+  remarks?: string | null;
+  client_status_note?: string | null;
+  is_client_visible: boolean;
+  is_blocked: boolean;
+  blocker_reason?: string | null;
+  deadline_date?: string | null;
+  raised_by_name: string;
+  assigned_team_id?: string | null;
+  action_owner: { id: string; name: string; initials: string; email: string } | null;
+  routing_preview?: { leader: string; to_emails: string[]; cc_emails: string[] } | null;
+  attachments: Array<{
+    id: string;
+    file_name: string;
+    mime_type: string;
+    size_bytes: number;
+    scan_verdict: string;
+    is_resolution_proof: boolean;
+  }>;
+  aging_minutes: number;
+  created_at: string;
+  updated_at: string;
+  comments?: Array<{
+    id: string;
+    author_name: string;
+    author_role_label: string;
+    visibility: string;
+    content: string;
+    is_clarification_request: boolean;
+    created_at: string;
+  }>;
+  meeting_notes?: Array<{
+    id: string;
+    title: string;
+    meeting_date: string;
+    summary: string;
+  }>;
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const isFormData = init?.body instanceof FormData;
+  const headers: Record<string, string> = isFormData
+    ? {}
+    : { 'Content-Type': 'application/json' };
+
+  const res = await fetch(`/api/v1${path}`, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      ...headers,
+      ...(init?.headers as Record<string, string> | undefined),
+    },
+  });
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const err = await res.json();
+      if (typeof err.detail === 'string') detail = err.detail;
+      else if (err.detail?.message) detail = err.detail.message;
+    } catch {
+      // ignore parse failure
+    }
+    throw new Error(detail);
+  }
+
+  return res.json() as Promise<T>;
+}
