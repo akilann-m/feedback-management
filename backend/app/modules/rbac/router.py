@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -15,6 +15,7 @@ from app.core.deps import (
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.models import Permission, Role, Team, TeamMembership, Ticket, User, WorkflowStatus
+from app.modules.auth.router import _clean_username, _generate_unique_username
 from app.services.audit_service import record_audit
 
 router = APIRouter(prefix="/rbac", tags=["Dynamic RBAC, Users & Teams"])
@@ -42,6 +43,7 @@ class RoleUpdate(BaseModel):
 
 class UserCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
+    username: Optional[str] = Field(None, min_length=3, max_length=64)
     email: EmailStr
     password: str = Field("Opsdesk@2026", min_length=6)
     role_id: uuid.UUID
@@ -54,6 +56,7 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     name: Optional[str] = None
+    username: Optional[str] = Field(None, min_length=3, max_length=64)
     role_id: Optional[uuid.UUID] = None
     seniority: Optional[str] = Field(None, pattern="^(lead|senior|junior|na)$")
     reports_to_id: Optional[uuid.UUID] = None
@@ -228,6 +231,7 @@ async def list_users(
             {
                 "id": str(u.id),
                 "name": u.name,
+                "username": u.username,
                 "email": u.email,
                 "initials": u.initials,
                 "seniority": u.seniority,
@@ -272,8 +276,10 @@ async def create_user(
 
     parts = payload.name.strip().split()
     initials = "".join(p[0] for p in parts).upper()[:2] if parts else "US"
+    username = await _generate_unique_username(db, clean_email, payload.username)
     new_user = User(
         name=payload.name.strip(),
+        username=username,
         email=clean_email,
         initials=initials,
         password_hash=hash_password(payload.password),
@@ -316,6 +322,16 @@ async def update_user(
         target.name = payload.name.strip()
         parts = target.name.split()
         target.initials = "".join(p[0] for p in parts).upper()[:2] or "US"
+    if payload.username is not None:
+        clean_uname = _clean_username(payload.username)
+        dup_u = (
+            await db.execute(
+                select(User.id).where(func.lower(User.username) == clean_uname, User.id != target.id)
+            )
+        ).scalar_one_or_none()
+        if dup_u:
+            raise HTTPException(status_code=400, detail=f"User ID '{clean_uname}' is already taken")
+        target.username = clean_uname
     if payload.role_id is not None:
         r_res = await db.execute(select(Role).where(Role.id == payload.role_id))
         new_role = r_res.scalar_one_or_none()

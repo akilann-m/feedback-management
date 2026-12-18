@@ -101,7 +101,7 @@ async def test_self_service_profile_availability_and_password_update(client: Asy
         "/auth/profile",
         json={
             "name": "Junior Tester",
-            "initials": "JT",
+            "username": "junior.tester",
             "availability": "on_break",
             "shift": "Afternoon (13:00–22:00)",
             "job_title": "QA Engineer",
@@ -113,11 +113,18 @@ async def test_self_service_profile_availability_and_password_update(client: Asy
     assert upd.status_code == 200, upd.text
     profile = upd.json()["user"]
     assert profile["name"] == "Junior Tester"
+    assert profile["username"] == "junior.tester"
     assert profile["initials"] == "JT"
     assert profile["availability"] == "on_break"
     assert profile["shift"] == "Afternoon (13:00–22:00)"
     assert profile["preferences"]["profile"]["job_title"] == "QA Engineer"
     assert profile["preferences"]["notify_on_assign"] is False
+
+    # Sign in using User ID (username) instead of email
+    await client.post("/auth/logout")
+    uid_login = await client.post("/auth/login", json={"identifier": "junior.tester", "password": "TestPass@2026"})
+    assert uid_login.status_code == 200, uid_login.text
+    assert uid_login.json()["user"]["username"] == "junior.tester"
 
     bad_pw = await client.post(
         "/auth/change-password",

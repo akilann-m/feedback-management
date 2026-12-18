@@ -64,6 +64,7 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True, index=True)
     email: Mapped[str] = mapped_column(String(180), unique=True, nullable=False, index=True)
     initials: Mapped[str] = mapped_column(String(8), nullable=False, default="US")
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)

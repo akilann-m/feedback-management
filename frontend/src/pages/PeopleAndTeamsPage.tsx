@@ -7,6 +7,7 @@ import { useModalEntrance, useStaggerEntrance } from '../lib/motion';
 interface UserRow {
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   seniority: string;
   reports_to_name?: string | null;
@@ -109,12 +110,13 @@ export const PeopleAndTeamsPage: React.FC = () => {
         <div className="ops-card ppl-anim" style={{ padding: 0, overflowX: 'auto' }}>
           <table className="ops-table">
             <thead>
-              <tr><th>Name</th><th>Email</th><th>Role</th><th>Seniority</th><th>Reports To</th><th>Status</th><th>Active Tickets</th><th></th></tr>
+              <tr><th>Name</th><th>User ID</th><th>Email</th><th>Role</th><th>Seniority</th><th>Reports To</th><th>Status</th><th>Active Tickets</th><th></th></tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
                   <td style={{ fontWeight: 600 }}>{u.name}</td>
+                  <td className="font-mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{u.username || '—'}</td>
                   <td>{u.email}</td>
                   <td><span className="badge badge-progress">{u.role.name}</span></td>
                   <td>{u.seniority}</td>
@@ -190,6 +192,7 @@ const AddUserModal: React.FC<{
 }> = ({ roles, managers, onClose, onCreated }) => {
   const modalRef = useModalEntrance();
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('Opsdesk@2026');
   const [roleId, setRoleId] = useState(roles[0]?.id || '');
@@ -202,6 +205,7 @@ const AddUserModal: React.FC<{
       method: 'POST',
       body: JSON.stringify({
         name,
+        username: username.trim() || undefined,
         email,
         password,
         role_id: roleId || roles[0]?.id,
@@ -221,6 +225,7 @@ const AddUserModal: React.FC<{
         </div>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
           <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Name" style={{ height: '36px', padding: '0 10px' }} />
+          <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="User ID (optional login username)" style={{ height: '36px', padding: '0 10px' }} />
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" style={{ height: '36px', padding: '0 10px' }} />
           <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Initial Password" style={{ height: '36px', padding: '0 10px' }} />
           <select value={roleId} onChange={(e) => setRoleId(e.target.value)} style={{ height: '36px', padding: '0 8px' }}>

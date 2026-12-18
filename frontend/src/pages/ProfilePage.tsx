@@ -86,7 +86,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
 
   // Personal & work info state
   const [name, setName] = useState(user.name);
-  const [initials, setInitials] = useState(user.initials);
+  const [username, setUsername] = useState(user.username || '');
+  const [email, setEmail] = useState(user.email);
   const [availability, setAvailability] = useState<UserProfile['availability']>(user.availability);
   const [shift, setShift] = useState(user.shift || 'Standard');
   const [backupAssigneeId, setBackupAssigneeId] = useState(user.backup_assignee_id || '');
@@ -155,7 +156,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
     try {
       const updated = await updateProfile({
         name: name.trim(),
-        initials: initials.trim().toUpperCase(),
+        username: username.trim() || undefined,
+        email: email.trim(),
         availability,
         shift: shift.trim() || 'Standard',
         backup_assignee_id: backupAssigneeId,
@@ -165,7 +167,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
         status_note: statusNote,
       });
       setName(updated.name);
-      setInitials(updated.initials);
+      setUsername(updated.username || '');
+      setEmail(updated.email);
       setAvailability(updated.availability);
       setProfileFeedback({ type: 'ok', text: 'Profile information saved successfully.' });
     } catch (err) {
@@ -292,9 +295,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               )}
             </div>
             <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px' }}>
-              {user.preferences?.profile?.job_title
-                ? `${user.preferences.profile.job_title} · ${user.email}`
-                : user.email}
+              {user.preferences?.profile?.job_title ? `${user.preferences.profile.job_title} · ` : ''}
+              {user.username ? `@${user.username} · ` : ''}
+              {user.email}
             </div>
             <div
               style={{
@@ -396,13 +399,13 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
           )}
 
           {/* Availability Status Selector */}
-          <div className="ops-card profile-anim">
-            <div style={{ marginBottom: '12px' }}>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '7px' }}>
-                <Clock size={15} color="var(--primary)" />
+          <div className="ops-card profile-anim" style={{ padding: '22px 24px' }}>
+            <div style={{ marginBottom: '14px' }}>
+              <h2 style={{ fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Clock size={16} color="var(--primary)" />
                 <span>Availability Status</span>
               </h2>
-              <p style={{ fontSize: '12.5px', color: 'var(--text-subtle)', marginTop: '2px' }}>
+              <p style={{ fontSize: '13px', color: 'var(--text-subtle)', marginTop: '3px' }}>
                 Choose your current working state here. Your sidebar badge updates automatically without accidental clicks.
               </p>
             </div>
@@ -410,8 +413,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: '10px',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                gap: '12px',
               }}
             >
               {AVAILABILITY_OPTIONS.map((opt) => {
@@ -423,9 +426,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
                     onClick={() => handleAvailabilityPick(opt.value)}
                     style={{
                       textAlign: 'left',
-                      padding: '12px 14px',
-                      borderRadius: 'var(--radius-md)',
-                      border: selected ? '1.5px solid var(--primary)' : '1px solid var(--border-subtle)',
+                      padding: '15px 16px',
+                      borderRadius: '10px',
+                      border: selected ? '1.5px solid var(--primary)' : '1.5px solid var(--border-subtle)',
                       backgroundColor: selected ? 'var(--primary-subtle)' : 'var(--bg-card-subtle)',
                       cursor: 'pointer',
                       transition: 'border-color 0.15s ease, background-color 0.15s ease',
@@ -457,26 +460,23 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
           </div>
 
           {/* Personal & Work Information Form */}
-          <form onSubmit={handleSaveProfile} className="ops-card profile-anim">
-            <h2 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '4px' }}>Profile Information</h2>
-            <p style={{ fontSize: '12.5px', color: 'var(--text-subtle)', marginBottom: '16px' }}>
+          <form onSubmit={handleSaveProfile} className="ops-card profile-anim" style={{ padding: '24px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '4px' }}>Profile Information</h2>
+            <p style={{ fontSize: '13px', color: 'var(--text-subtle)', marginBottom: '20px' }}>
               Keep your identity, contact handle, shift schedule, and backup coverage up to date.
             </p>
 
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-                gap: '14px',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                gap: '18px 22px',
               }}
             >
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Full Name *
-                </label>
+                <label className="ops-label">Full Name *</label>
                 <input
                   className="ops-input"
-                  style={{ width: '100%' }}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -485,38 +485,32 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Avatar Initials (1–4 chars)
-                </label>
+                <label className="ops-label">User ID (Login Username)</label>
                 <input
                   className="ops-input font-mono"
-                  style={{ width: '100%', textTransform: 'uppercase' }}
-                  value={initials}
-                  onChange={(e) => setInitials(e.target.value.toUpperCase().slice(0, 4))}
-                  maxLength={4}
+                  placeholder="e.g. akilan.m (3–64 lowercase chars)"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  minLength={3}
+                  maxLength={64}
+                />
+              </div>
+
+              <div>
+                <label className="ops-label">Work Email (Login Email) *</label>
+                <input
+                  type="email"
+                  className="ops-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
                 />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Work Email (Login ID)
-                </label>
+                <label className="ops-label">Job Title / Focus</label>
                 <input
                   className="ops-input"
-                  style={{ width: '100%', opacity: 0.72, cursor: 'not-allowed' }}
-                  value={user.email}
-                  disabled
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Job Title / Focus
-                </label>
-                <input
-                  className="ops-input"
-                  style={{ width: '100%' }}
                   placeholder="e.g. Backend Lead, Business Support SPOC"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
@@ -524,12 +518,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Phone / Contact Handle
-                </label>
+                <label className="ops-label">Phone / Contact Handle</label>
                 <input
                   className="ops-input"
-                  style={{ width: '100%' }}
                   placeholder="e.g. +91 98765 43210 or @slack-handle"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -537,12 +528,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Timezone
-                </label>
+                <label className="ops-label">Timezone</label>
                 <select
                   className="ops-select"
-                  style={{ width: '100%' }}
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
                 >
@@ -555,12 +543,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Shift Schedule
-                </label>
+                <label className="ops-label">Shift Schedule</label>
                 <select
                   className="ops-select"
-                  style={{ width: '100%' }}
                   value={SHIFT_PRESETS.includes(shift) ? shift : 'custom'}
                   onChange={(e) => {
                     if (e.target.value !== 'custom') setShift(e.target.value);
@@ -577,12 +562,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
 
               {!isClient && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                    Backup / Handoff Assignee
-                  </label>
+                  <label className="ops-label">Backup / Handoff Assignee</label>
                   <select
                     className="ops-select"
-                    style={{ width: '100%' }}
                     value={backupAssigneeId}
                     onChange={(e) => setBackupAssigneeId(e.target.value)}
                   >
@@ -597,12 +579,9 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               )}
 
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '5px' }}>
-                  Status Note (visible on your profile)
-                </label>
+                <label className="ops-label">Status Note (visible on your profile)</label>
                 <input
                   className="ops-input"
-                  style={{ width: '100%' }}
                   placeholder="e.g. Reviewing CAG release tickets until 4 PM"
                   value={statusNote}
                   onChange={(e) => setStatusNote(e.target.value)}
@@ -611,8 +590,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
             </div>
 
-            <div style={{ marginTop: '18px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="submit" className="btn-primary" disabled={savingProfile}>
+            <div style={{ marginTop: '22px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="submit" className="btn-primary" style={{ padding: '10px 20px', fontSize: '13.5px' }} disabled={savingProfile}>
                 {savingProfile ? 'Saving...' : 'Save Profile Changes'}
               </button>
             </div>
@@ -629,12 +608,12 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
           }}
         >
           {/* Change Password */}
-          <form onSubmit={handleChangePassword} className="ops-card profile-anim">
-            <h2 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '7px' }}>
-              <KeyRound size={15} color="var(--primary)" />
+          <form onSubmit={handleChangePassword} className="ops-card profile-anim" style={{ padding: '24px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <KeyRound size={16} color="var(--primary)" />
               <span>Change Password</span>
             </h2>
-            <p style={{ fontSize: '12.5px', color: 'var(--text-subtle)', margin: '4px 0 14px' }}>
+            <p style={{ fontSize: '13px', color: 'var(--text-subtle)', margin: '4px 0 18px' }}>
               Use at least 6 characters. Password updates are recorded in the workspace audit log.
             </p>
 
@@ -657,28 +636,22 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
-                  Current Password
-                </label>
+                <label className="ops-label">Current Password</label>
                 <input
                   type="password"
                   className="ops-input"
-                  style={{ width: '100%' }}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   required
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
-                  New Password
-                </label>
+                <label className="ops-label">New Password</label>
                 <input
                   type="password"
                   className="ops-input"
-                  style={{ width: '100%' }}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   minLength={6}
@@ -686,13 +659,10 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
-                  Confirm New Password
-                </label>
+                <label className="ops-label">Confirm New Password</label>
                 <input
                   type="password"
                   className="ops-input"
-                  style={{ width: '100%' }}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   minLength={6}
@@ -701,8 +671,8 @@ const ProfileInner: React.FC<{ user: UserProfile }> = ({ user }) => {
               </div>
             </div>
 
-            <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn-primary" disabled={savingPassword}>
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn-primary" style={{ padding: '10px 20px', fontSize: '13.5px' }} disabled={savingPassword}>
                 {savingPassword ? 'Updating...' : 'Update Password'}
               </button>
             </div>

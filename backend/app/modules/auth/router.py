@@ -1,12 +1,13 @@
 from __future__ import annotations
 import datetime
+import re
 import uuid
 from typing import Any, Dict, List, Optional
 
 import jwt
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -26,19 +27,54 @@ from app.services.audit_service import record_audit
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
+
+
+def _clean_username(raw: str) -> str:
+    val = raw.strip().lower()
+    if not USERNAME_RE.match(val):
+        raise HTTPException(
+            status_code=400,
+            detail="User ID must be 3–64 characters using lowercase letters, numbers, dots, underscores, or hyphens",
+        )
+    return val
+
+
+async def _generate_unique_username(db: AsyncSession, email: str, preferred: Optional[str] = None) -> str:
+    if preferred and preferred.strip():
+        candidate = _clean_username(preferred)
+        dup = (await db.execute(select(User.id).where(func.lower(User.username) == candidate))).scalar_one_or_none()
+        if dup:
+            raise HTTPException(status_code=400, detail=f"User ID '{candidate}' is already taken")
+        return candidate
+
+    base = re.sub(r"[^a-z0-9._-]", "", email.split("@")[0].lower())
+    if len(base) < 3:
+        base = f"user_{base}" if base else "user"
+    candidate = base[:56]
+    idx = 2
+    while (await db.execute(select(User.id).where(func.lower(User.username) == candidate))).scalar_one_or_none():
+        candidate = f"{base[:50]}_{idx}"
+        idx += 1
+    return candidate
+
+
 class LoginRequest(BaseModel):
-    email: EmailStr
+    identifier: Optional[str] = None
+    email: Optional[str] = None
     password: str
 
 
 class InitialSetupRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
+    username: Optional[str] = Field(None, min_length=3, max_length=64)
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
 
 
 class RegisterRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
+    username: Optional[str] = Field(None, min_length=3, max_length=64)
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
     account_type: str = Field("client", pattern="^(client|developer|business_support)$")
@@ -52,6 +88,8 @@ class PreferencesUpdate(BaseModel):
 
 class ProfileUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=120)
+    username: Optional[str] = Field(None, min_length=3, max_length=64)
+    email: Optional[EmailStr] = None
     initials: Optional[str] = Field(None, min_length=1, max_length=4)
     shift: Optional[str] = Field(None, min_length=1, max_length=80)
     availability: Optional[str] = Field(None, pattern="^(available|on_break|offline|on_leave)$")
@@ -80,6 +118,7 @@ def _serialize_user_profile(
     return {
         "id": str(user.id),
         "name": user.name,
+        "username": user.username,
         "email": user.email,
         "initials": user.initials,
         "seniority": user.seniority,
@@ -168,12 +207,15 @@ async def setup_initial_super_admin(
         raise HTTPException(status_code=500, detail="System roles not initialized")
 
     clean_name = payload.name.strip()
+    clean_email = str(payload.email).lower().strip()
+    username = await _generate_unique_username(db, clean_email, payload.username)
     parts = clean_name.split()
     initials = "".join(p[0] for p in parts).upper()[:2] or "SA"
 
     user = User(
         name=clean_name,
-        email=str(payload.email).lower().strip(),
+        username=username,
+        email=clean_email,
         initials=initials,
         password_hash=hash_password(payload.password),
         role_id=sa_role.id,
@@ -244,11 +286,13 @@ async def register_user(
         raise HTTPException(status_code=500, detail="Target role not configured")
 
     clean_name = payload.name.strip()
+    username = await _generate_unique_username(db, clean_email, payload.username)
     parts = clean_name.split()
     initials = "".join(p[0] for p in parts).upper()[:2] or "US"
 
     user = User(
         name=clean_name,
+        username=username,
         email=clean_email,
         initials=initials,
         password_hash=hash_password(payload.password),
@@ -303,10 +347,15 @@ async def register_user(
 
 @router.post("/login")
 async def login(payload: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    res = await db.execute(select(User).where(User.email == payload.email.lower().strip()))
+    raw_id = (payload.identifier or payload.email or "").strip().lower()
+    if not raw_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User ID or email is required")
+    res = await db.execute(
+        select(User).where(or_(User.email == raw_id, func.lower(User.username) == raw_id))
+    )
     user = res.scalar_one_or_none()
     if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid User ID, email, or password")
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -417,6 +466,30 @@ async def update_my_profile(
             if payload.initials is None:
                 parts = clean_name.split()
                 user.initials = "".join(p[0] for p in parts).upper()[:2] or "US"
+
+    if payload.username is not None:
+        clean_uname = _clean_username(payload.username)
+        if clean_uname != (user.username or "").lower():
+            dup_u = (
+                await db.execute(
+                    select(User.id).where(func.lower(User.username) == clean_uname, User.id != user.id)
+                )
+            ).scalar_one_or_none()
+            if dup_u:
+                raise HTTPException(status_code=400, detail=f"User ID '{clean_uname}' is already taken")
+            user.username = clean_uname
+            changed_fields.append("username")
+
+    if payload.email is not None:
+        clean_email = str(payload.email).lower().strip()
+        if clean_email != user.email:
+            dup_e = (
+                await db.execute(select(User.id).where(User.email == clean_email, User.id != user.id))
+            ).scalar_one_or_none()
+            if dup_e:
+                raise HTTPException(status_code=400, detail=f"Email '{clean_email}' is already registered")
+            user.email = clean_email
+            changed_fields.append("email")
 
     if payload.initials is not None:
         clean_initials = payload.initials.strip().upper()[:4]

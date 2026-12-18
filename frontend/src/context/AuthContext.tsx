@@ -3,7 +3,8 @@ import { apiFetch, UserProfile } from '../lib/api';
 
 export interface ProfileUpdatePayload {
   name?: string;
-  initials?: string;
+  username?: string;
+  email?: string;
   shift?: string;
   availability?: UserProfile['availability'];
   backup_assignee_id?: string;
@@ -20,7 +21,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   theme: 'dark' | 'light';
-  login: (email: string, password: string) => Promise<UserProfile>;
+  login: (identifier: string, password: string) => Promise<UserProfile>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   toggleTheme: () => Promise<void>;
@@ -62,10 +63,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, []);
 
-  const login = async (email: string, password: string): Promise<UserProfile> => {
+  const login = async (identifier: string, password: string): Promise<UserProfile> => {
     const res = await apiFetch<{ user: UserProfile }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     });
     setUser(res.user);
     if (res.user.preferences?.theme === 'dark' || res.user.preferences?.theme === 'light') {

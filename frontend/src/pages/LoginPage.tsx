@@ -25,7 +25,9 @@ export const LoginPage: React.FC = () => {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [accountType, setAccountType] = useState<'client' | 'developer' | 'business_support'>('client');
   const [error, setError] = useState('');
@@ -46,7 +48,7 @@ export const LoginPage: React.FC = () => {
     setInfoMsg('');
     setSubmitting(true);
     try {
-      const user = await login(email, password);
+      const user = await login(identifier, password);
       navigate(defaultRouteForArchetype(user.role.dashboard_archetype), { replace: true });
     } catch (err: any) {
       setError(err.message || 'Sign in failed');
@@ -68,7 +70,13 @@ export const LoginPage: React.FC = () => {
         user?: UserProfile;
       }>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password, account_type: accountType }),
+        body: JSON.stringify({
+          name,
+          username: username.trim() || undefined,
+          email,
+          password,
+          account_type: accountType,
+        }),
       });
 
       if (res.pending_approval) {
@@ -93,7 +101,7 @@ export const LoginPage: React.FC = () => {
     try {
       const res = await apiFetch<{ user: UserProfile }>('/auth/setup-admin', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, username: username.trim() || undefined, email, password }),
       });
       await refreshUser();
       navigate(defaultRouteForArchetype(res.user.role.dashboard_archetype), { replace: true });
@@ -169,6 +177,10 @@ export const LoginPage: React.FC = () => {
                 <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" style={{ width: '100%', height: '38px', padding: '0 12px', fontSize: '13px' }} />
               </div>
               <div>
+                <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '5px' }}>User ID (Optional)</label>
+                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. akilan (auto-generated if blank)" style={{ width: '100%', height: '38px', padding: '0 12px', fontSize: '13px' }} />
+              </div>
+              <div>
                 <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '5px' }}>Super Admin Email</label>
                 <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@company.com" style={{ width: '100%', height: '38px', padding: '0 12px', fontSize: '13px' }} />
               </div>
@@ -225,8 +237,8 @@ export const LoginPage: React.FC = () => {
 
                 <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <div>
-                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '5px' }}>Work Email</label>
-                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" style={{ width: '100%', height: '38px', padding: '0 12px', fontSize: '13px' }} />
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '5px' }}>User ID or Email</label>
+                    <input type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="username or you@company.com" style={{ width: '100%', height: '38px', padding: '0 12px', fontSize: '13px' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '5px' }}>Password</label>
@@ -249,6 +261,10 @@ export const LoginPage: React.FC = () => {
                   <div>
                     <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>Full Name</label>
                     <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" style={{ width: '100%', height: '36px', padding: '0 12px', fontSize: '13px' }} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>User ID (Optional)</label>
+                    <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. johndoe (can be used to sign in)" style={{ width: '100%', height: '36px', padding: '0 12px', fontSize: '13px' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>Email</label>
