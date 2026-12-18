@@ -10,7 +10,7 @@ Opsdesk is a **100% manual, multi-space feedback, bug, and project operations pl
 flowchart TD
     Boot["1. Clean Start & Setup<br/>First user creates Super Admin"] --> Space["2. Space & Project Setup<br/>External (Client) or Internal (Team)"]
     Space --> Tax["3. Exclusive Taxonomy<br/>Project Modules, Categories & Email Routes"]
-    Tax --> Assign["4. Hierarchy & Team Assignment<br/>Teams + Users assigned per project"]
+    Tax --> Assign["4. Hierarchy, Teams & Space Grants<br/>Teams, users & dynamic space permissions"]
     Assign --> Raise["5. Manual Ticket Creation<br/>Portal Form, Staff Desk, or Email Webhook"]
     Raise --> Triage["6. Business Support Triage<br/>Translate Brief + Route Team/Owner + Set Deadline"]
     Triage --> Dev["7. Developer Resolution<br/>Internal Notes + Status Flags + Evidence Proof"]
@@ -24,12 +24,14 @@ flowchart TD
 
 1. **First-Time Workspace Bootstrap (`/auth/setup-status` & `/auth/setup-admin`)**:
    - When the database contains zero users, the login screen opens a **Super Admin Setup** form (`hierarchy_rank = 100`).
-2. **Self-Registration (`/auth/register`)**:
+2. **Email or User ID Login (`/auth/login`)**:
+   - Returning users sign in with either their **Work Email** or their unique **User ID** (`username`).
+3. **Self-Registration (`/auth/register`)**:
    - **Client accounts** are activated immediately (`is_active = true`) with zero project visibility until explicitly assigned to one or more External projects.
    - **Developer** (`junior_dev`) and **Business Support** registrations enter a **Pending Staff Approval** queue (`is_active = false`) until approved by an Admin/Super Admin in **People & Teams**.
-3. **Self-Service Profile (`/profile`)**:
-   - Clicking the sidebar footer profile block opens `/profile` (or opens in a new tab via the external-link button).
-   - Users configure **Availability** (`Available`, `On Break`, `Offline`, `On Leave`), **Profile Details** (Name, Initials, Job Title, Phone, Timezone, Shift, Backup Assignee, Status Note), **Password Change**, and **Notification Preferences**.
+4. **Self-Service Profile (`/profile`)**:
+   - Clicking the sidebar footer profile card opens `/profile` in-app (no cluttering new-tab button).
+   - Users configure **Availability** (`Available`, `On Break`, `Offline`, `On Leave`), **Profile Details** (Full Name, User ID, Job Title, Phone, Timezone, Shift, Backup Assignee, Status Note), **Light / Espresso Dark Theme**, **Password Change**, and **Notification Preferences**.
    - Clicking the sidebar footer no longer cycles availability accidentally.
 
 ---
@@ -57,12 +59,16 @@ sequenceDiagram
 
 ### Key Perspective Isolation Rules
 
-| Perspective | Sees Projects | Sees Modules & Categories | Sees Comments | Ticket Form Mode |
+| Perspective | Sees Projects | Sees Modules & Categories | Sees Comments | Ticket Form & UI Rules |
 | :--- | :--- | :--- | :--- | :--- |
-| **Client** | Assigned `external` projects only | `visibility = all` only | `client_public` only | Simplified Client Portal form (no internal brief/remarks) |
-| **Developer** | Assigned `internal` + `external` projects | `all` + `internal_only` | `client_public` + `dev_internal` | Technical creation + dev status & blocker controls |
+| **Client** | Assigned `external` projects only | `visibility = all` only | `client_public` only | Simplified Client Portal form; `internal`/`external` space badges & prefixes are hidden |
+| **Developer** | Assigned projects + any role/user-granted spaces (`project:view_internal` / `project:view_external` / `project:view_all`) | `all` + `internal_only` | `client_public` + `dev_internal` | Technical creation + dev status & blocker controls; sees space tags |
 | **Business Support** | All `internal` + `external` projects | `all` + `internal_only` | All visibilities | Full translation brief, action owner, team & deadline |
-| **Admin / Super Admin** | All `internal` + `external` projects | Full configuration + archive | All visibilities + recovery | Full governance & audit visibility |
+| **Admin / Super Admin** | All `internal` + `external` projects | Full configuration + archive | All visibilities + recovery | Full governance, user direct grants (`Access`), and audit visibility |
+
+### Ticket Listing & Sorting
+- Ticket sequence numbers (`serial_no`) start cleanly at `1` per project and increment deterministically.
+- **Tickets** / **My Feedback** (`/feedback`) supports ascending/descending server-side sorting across `ID / Sl No`, `Project`, `Module`, `Category`, `Date`, `Severity`, `Raised By`, `Observation / Description`, `Status`, and `Deadline`.
 
 ---
 

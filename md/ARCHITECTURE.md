@@ -1,6 +1,6 @@
 # System Architecture — Opsdesk v3.0
 
-Opsdesk v3.0 is built on a **containerized three-tier architecture** pairing a strict TypeScript/React SPA with an asynchronous Python/FastAPI API, PostgreSQL 16 relational persistence, and Redis 7 caching/queueing.
+Opsdesk v3.0 is built on a **containerized three-tier architecture** pairing a feature-modular React + TypeScript SPA with an asynchronous Python + FastAPI API, PostgreSQL 16 relational persistence, and Redis 7 caching/queueing. Both backend and frontend follow domain boundaries so multiple developers can build features concurrently with minimal merge conflicts.
 
 ---
 
@@ -29,7 +29,7 @@ flowchart LR
 | **Routing & Data** | React Router + TanStack Query | Router `^7.18.8`, Query `^5.108.7` | Guarded portal routes, automatic cache invalidation after mutations |
 | **Motion & Charts** | GSAP + Recharts + Lucide | `@gsap/react ^2.1.2`, `recharts ^3.11.3` | Subtle staggered card/drawer motion (`useStaggerEntrance`) & survey analytics |
 | **Backend API** | FastAPI + Pydantic v2 | FastAPI `>=0.115.0`, Python `3.12` | High-throughput async REST endpoints with OpenAPI schemas |
-| **ORM & Migrations** | SQLAlchemy Async + Alembic | SQLAlchemy `>=2.0.36`, `asyncpg` | Strongly-typed async relational queries and schema versioning |
+| **ORM & Migrations** | SQLAlchemy Async + Alembic | SQLAlchemy `>=2.0.36`, `asyncpg` | Strongly-typed async relational queries and schema versioning (`pool_pre_ping=True`) |
 | **Database** | PostgreSQL | `postgres:16-alpine` | ACID transactions, JSONB custom fields/preferences, relational RBAC |
 | **Cache & Worker** | Redis + ARQ | `redis:7-alpine`, `arq >=0.26.1` | JWT JTI revocation, webhook deduplication, scheduled auto-close worker |
 | **Security & Export** | Argon2-cffi, PyJWT, OpenPyXL | `HS256` HTTP-only cookies | Password hashing, short-lived access + refresh rotation, `.xlsx` exports |
@@ -38,7 +38,7 @@ flowchart LR
 
 ## 3. Backend Modular Structure
 
-Located under `backend/app/`:
+Located under `backend/app/`, oversized routers are decomposed into single-responsibility schemas, serializers, and sub-routers stitched via lightweight barrel `router.py` modules:
 
 ```text
 backend/app/
@@ -46,29 +46,48 @@ backend/app/
 ├── worker.py                # ARQ worker (auto_close_released_tickets cron)
 ├── core/
 │   ├── config.py            # Environment settings (PostgreSQL, Redis, JWT, SMTP, ClamAV)
-│   ├── deps.py              # Auth dependencies, effective project role & hierarchy authority checks
+│   ├── deps.py              # Auth dependencies, dynamic space checks & hierarchy authority
 │   ├── sanitizer.py         # Text sanitization & email thread quote stripping
 │   └── security.py          # Argon2 hashing, JWT creation/decoding, signed file tokens, Redis client
 ├── db/
 │   ├── base.py              # Declarative SQLAlchemy Base
-│   ├── session.py           # AsyncEngine & AsyncSessionLocal
-│   └── seed.py              # Idempotent role presets, 28 permission keys, 9 default workflow statuses
+│   ├── session.py           # AsyncEngine (pool_pre_ping=True) & AsyncSessionLocal
+│   └── seed.py              # Idempotent role presets, 30 permission keys, 9 default workflow statuses
 ├── models/
-│   ├── rbac.py              # Role, Permission, RolePermission, User, Team, TeamMembership
+│   ├── rbac.py              # Role, Permission, RolePermission, User (with granted_permissions), Team, TeamMembership
 │   ├── project.py           # Project, ProjectTeam, ProjectMembership, ProjectModule, ProjectCategory, WorkflowStatus
 │   └── ticket.py            # Ticket, TicketComment, MeetingNote, Attachment, EmailDeliveryLog, EmailRoute, SourceMailbox, AuditLog
 ├── services/
-│   ├── audit_service.py     # Cryptographic/structured audit trail writer + recovery helpers
+│   ├── audit_service.py     # Structured audit trail writer + recovery helpers
 │   └── email_service.py     # Pluggable email dispatcher (mock, console, SMTP/Gmail/Office365/SendGrid)
 └── modules/
-    ├── auth/router.py               # Setup, registration, login, refresh, logout, profile, password, preferences
-    ├── rbac/router.py               # Dynamic roles, permission catalog, user hierarchy CRUD, team rosters
-    ├── projects/router.py           # Spaces/projects, exclusive taxonomies, statuses, ticket schemas, BS hub stats
-    ├── tickets/router.py            # Manual ticket CRUD, bulk updates, survey charts, Excel export, comments, meetings
-    ├── email_ingestion/router.py    # Deterministic webhook ingestion & thread tracker
-    ├── email_notifications/router.py# Per-project email routing, source mailboxes, delivery logs & retries
-    ├── evidence_vault/router.py     # Signed attachment uploads/downloads + MIME/ClamAV scanner
-    └── audit_logging/router.py      # Audit filter, ID trace, CSV export & soft-delete recovery
+    ├── auth/
+    │   ├── schemas.py       # Pydantic request payloads (SetupAdmin, Register, Login, Profile, Password)
+    │   ├── helpers.py       # Username normalization/uniqueness, user serialization & auth cookie writer
+    │   ├── auth_router.py   # /setup-status, /setup-admin, /register, /login (email or User ID), /refresh, /logout, /me
+    │   ├── profile_router.py# /profile, /change-password, /preferences, /availability
+    │   └── router.py        # Composes auth + profile routers & re-exports username helpers
+    ├── rbac/
+    │   └── router.py        # Dynamic roles, permission catalog, user hierarchy & direct space grants, team rosters
+    ├── projects/
+    │   ├── schemas.py       # Project, membership, taxonomy, status, and health payloads
+    │   ├── serializers.py   # Shared project serialization helpers
+    │   ├── projects_router.py     # Space/project CRUD, teams & hierarchical member assignments
+    │   ├── taxonomy_router.py     # Per-project exclusive modules & categories
+    │   ├── statuses_router.py     # Dynamic workflow status configuration
+    │   ├── schema_hub_router.py   # /ticket-schema, /dashboards/business-support, /dashboards/developer-team
+    │   └── router.py        # Composes all 4 project sub-routers under consistent prefixes
+    ├── tickets/
+    │   ├── schemas.py       # TicketCreate, TicketUpdate, BulkUpdate, CommentCreate, MeetingNoteCreate
+    │   ├── serializers.py   # Perspective-scoped ticket serialization & routing preview builder
+    │   ├── analytics_export_router.py # /tickets/survey-charts & /tickets/export.xlsx (registered before /{ticket_id})
+    │   ├── tickets_router.py          # Sequential serial_no creation, sorted listing, detail, update & bulk actions
+    │   ├── comments_meetings_router.py# Scoped comments & project meeting notes
+    │   └── router.py        # Composes all ticket sub-routers in deterministic route order
+    ├── email_ingestion/router.py      # Deterministic webhook ingestion & thread tracker
+    ├── email_notifications/router.py  # Per-project email routing, source mailboxes, delivery logs & retries
+    ├── evidence_vault/router.py       # Signed attachment uploads/downloads + MIME/ClamAV scanner
+    └── audit_logging/router.py        # Audit filter, ID trace, CSV export & soft-delete recovery
 ```
 
 ---
@@ -101,29 +120,68 @@ erDiagram
 
 ## 5. Frontend Architecture & Navigation
 
-Located under `frontend/src/`:
+Located under `frontend/src/`, the client uses a clean separation between domain API modules (`src/api/`), feature components (`src/features/`), shared global widgets (`src/components/`), and thin page shells (`src/pages/`):
 
-| Route | Component | Audience / Guard | Purpose |
-| :--- | :--- | :--- | :--- |
-| `/login` | `LoginPage.tsx` | Public | Initial Super Admin setup, Sign In, and Self-Registration |
-| `/admin` | `AdminConsolePage.tsx` | `admin`, `business_support` | Projects & Spaces card grid + `ProjectManageModal` (Modules, People/Teams, Email Alerts) |
-| `/support` | `BusinessSupportHubPage.tsx` | `admin`, `business_support` | Cross-project portfolio metrics, workload cards & project health overview |
-| `/dev` | `DeveloperWorkspacePage` (`RoleHomePages.tsx`) | `developer` | Assigned Internal & External projects + personal assigned ticket queue |
-| `/client` | `ClientPortalPage` (`RoleHomePages.tsx`) | `client` | Assigned External projects only + Raise Feedback CTA |
-| `/feedback` | `FeedbackWorkspacePage.tsx` | All Authenticated | Filterable ticket grid, bulk triage, survey charts, meeting notes & Excel export |
-| `/people` | `PeopleAndTeamsPage.tsx` | `admin` | Staff approval queue, User hierarchy table & Team roster management |
-| `/settings` | `SettingsAndLogsPage.tsx` | `admin`, `business_support` | Workflow Statuses, Dynamic Roles & Permissions, Source Mailboxes, Audit & Email Logs |
-| `/profile` | `ProfilePage.tsx` | All Authenticated | Availability selector, editable profile & shift info, password change, team/project summary |
+### Directory Structure
+
+```text
+frontend/src/
+├── api/                     # Typed fetch wrappers & interfaces split by domain
+│   ├── client.ts            # Shared apiFetch helper with credentials & error normalization
+│   ├── auth.ts              # Archetype, RoleSummary, UserProfile
+│   ├── projects.ts          # SpaceType, ProjectItem, ProjectModuleItem, ProjectCategoryItem, WorkflowStatusItem
+│   └── tickets.ts           # Severity, TicketRow
+├── lib/
+│   ├── api.ts               # Re-export barrel preserving backwards compatibility across imports
+│   └── motion.ts            # Reusable GSAP hooks (useModalEntrance, useSlideReveal, useStaggerEntrance)
+├── context/
+│   └── AuthContext.tsx      # Session state, hasPermission(key), refreshUser()
+├── components/              # Cross-page layout & drawers
+│   ├── AppShell.tsx         # Role-scoped sidebar, logout footer & global quick-raise header button
+│   ├── DynamicTicketModal.tsx
+│   ├── ProjectManageModal.tsx
+│   └── TicketDetailDrawer.tsx
+├── features/                # Feature-sliced UI sub-components & tabs
+│   ├── people/              # types.ts, AddUserModal.tsx, EditUserAccessModal.tsx, AddTeamModal.tsx
+│   ├── profile/             # constants.ts, ProfileHeaderCard.tsx, ProfileDetailsTab.tsx, SecurityPreferencesTab.tsx, RoleTeamsProjectsTab.tsx
+│   ├── settings/            # WorkflowStatusesTab.tsx, RolesMatrixTab.tsx, MailboxesTab.tsx, AuditAndEmailLogsTab.tsx
+│   └── tickets/             # types.ts, TicketSurveyCharts.tsx, TicketFilterBar.tsx, TicketTable.tsx, TicketBulkBar.tsx, MeetingNotesModal.tsx
+└── pages/                   # Route containers wired in App.tsx
+```
+
+### Portal Routes & Guards
+
+| Route | Sidebar Label | Component | Audience / Guard | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `/login` | — | `LoginPage.tsx` | Public | Initial Super Admin setup, Email/User ID Sign In, and Self-Registration |
+| `/admin` | **Projects** | `AdminConsolePage.tsx` | `admin`, `business_support` | Projects & Spaces grid + `ProjectManageModal` (Modules, People/Teams, Email Alerts) |
+| `/support` | **Project Pulse** | `BusinessSupportHubPage.tsx` | `admin`, `business_support` | Cross-project portfolio metrics, workload cards & project health overview |
+| `/dev` | **Workspace** | `DeveloperWorkspacePage` (`RoleHomePages.tsx`) | `developer` | Accessible projects (assigned + granted spaces) + personal ticket queue |
+| `/client` | **Dashboard** | `ClientPortalPage` (`RoleHomePages.tsx`) | `client` | Assigned external projects (space labels hidden) + Raise Feedback CTA |
+| `/feedback` | **Tickets** / **My Feedback** | `FeedbackWorkspacePage.tsx` | All Authenticated | Sortable/filterable ticket table, bulk triage, survey charts, meeting notes & Excel export |
+| `/people` | **People & Teams** | `PeopleAndTeamsPage.tsx` | `admin` | Staff approval queue, User hierarchy & direct Access overrides, Team roster management |
+| `/settings` | **Settings** | `SettingsAndLogsPage.tsx` | `admin`, `business_support` | Workflow Statuses, Dynamic Roles Matrix, Source Mailboxes, Audit & Email Logs |
+| `/profile` | *(Footer click)* | `ProfilePage.tsx` | All Authenticated | Availability selector, editable profile & shift info, Light/Dark theme toggle, password change |
 
 ### Visual Theme System (`index.css`)
 - **Default Light Theme**: Warm Beige (`#F5EFE6` canvas, `#FCF9F4` cards, `#2C1E16` espresso sidebar, `#8B5A2B` saddle brown primary actions).
-- **Dark Theme**: Espresso Dark (`#19110C` canvas, `#231912` cards, `#B88655` warm tan accents).
+- **Dark Theme**: Espresso Dark (`#19110C` canvas, `#231912` cards, `#B88655` warm tan accents), toggled inside **Profile -> Security & Preferences**.
 
 ---
 
-## 6. Security Controls
+## 6. Parallel Developer Ownership & Concurrency
+
+To avoid Git merge conflicts when multiple engineers build features simultaneously:
+1. **Isolated Domain Ownership**: Backend developers work inside independent feature folders (`modules/projects/taxonomy_router.py`, `modules/tickets/analytics_export_router.py`, `modules/auth/profile_router.py`), and frontend developers work inside `src/features/<domain>/` + `src/api/<domain>.ts` without editing shared monolithic page files.
+2. **Barrel Compatibility**: `modules/*/router.py` and `src/lib/api.ts` act as stable import seams so external consumers never break during internal refactors.
+3. **Production Concurrency Readiness**: Async FastAPI handlers, async PostgreSQL connection pooling (`asyncpg`), stateless JWT verification with Redis JTI revocation, and an out-of-band ARQ background worker allow `100+` concurrent users across multi-project tenants without blocking request threads. For exact table/column definitions see [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md); for infrastructure and scaling settings see [DEVOPS_DEPLOYMENT.md](DEVOPS_DEPLOYMENT.md).
+
+---
+
+## 7. Security Controls
 
 1. **HTTP-Only Cookie Auth + Redis Revocation**: JWT `access_token` (60 min) and `refresh_token` (7 days) include unique `jti` claims; logout revokes JTIs in Redis for their remaining TTL.
-2. **Hierarchy Rank Enforcement (`assert_hierarchy_authority`)**: Users cannot create, elevate, or assign permissions/projects equal to or above their own `hierarchy_rank` unless holding `super_admin` (`rank = 100`).
-3. **Hard Space Boundary**: Client accounts (`dashboard_archetype = client`) are rejected at the API layer if assigned to `internal` projects, and cannot view `internal_only` modules, categories, or internal comments.
-4. **Evidence Vault Controls**: Rejects dangerous executable extensions/MIME types, streams optional ClamAV antivirus inspection, and issues time-limited signed download URLs (`evidence/{id}/file?token=...`).
+2. **Dynamic Space & Direct User Permissions**: Beyond project memberships, Super Admins can grant `project:view_internal`, `project:view_external`, or `project:view_all` either on a custom role or directly on an individual user (`users.granted_permissions`), checked centrally in `core/deps.py`.
+3. **Hierarchy Rank Enforcement (`assert_hierarchy_authority`)**: Users cannot create, elevate, or assign permissions/projects equal to or above their own `hierarchy_rank` unless holding `super_admin` (`rank = 100`).
+4. **Hard Space Boundary**: Client accounts (`dashboard_archetype = client`) are rejected at the API layer if assigned to `internal` projects, cannot query `internal` space projects, and cannot view `internal_only` modules, categories, or internal comments.
+5. **Evidence Vault Controls**: Rejects dangerous executable extensions/MIME types, streams optional ClamAV antivirus inspection, and issues time-limited signed download URLs (`evidence/{id}/file?token=...`).
