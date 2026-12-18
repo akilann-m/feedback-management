@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, Users, Settings2, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useStaggerEntrance } from '../lib/motion';
+import { useStaggerEntrance, useTabPanelTransition } from '../lib/motion';
 import type { PermissionOption, RoleOption, TeamRow, UserRow } from '../features/people/types';
 import { AddUserModal } from '../features/people/AddUserModal';
 import { EditUserAccessModal } from '../features/people/EditUserAccessModal';
@@ -40,7 +40,8 @@ export const PeopleAndTeamsPage: React.FC = () => {
   const teams = teamsRes?.data || [];
   const roles = rolesRes?.data || [];
   const pendingUsers = users.filter((u) => !u.is_active);
-  const animRef = useStaggerEntrance('.ppl-anim', [tab]);
+  const animRef = useStaggerEntrance('.ppl-anim', []);
+  const tabRef = useTabPanelTransition(tab);
 
   const handleToggleActive = async (userId: string, activate: boolean) => {
     setErrMsg('');
@@ -95,13 +96,15 @@ export const PeopleAndTeamsPage: React.FC = () => {
           <h1 style={{ fontSize: '23px', fontWeight: 700 }}>People & Teams</h1>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button type="button" onClick={() => setTab('users')} className={tab === 'users' ? 'btn-primary' : 'btn-secondary'}>
-            Users ({users.length})
-          </button>
-          <button type="button" onClick={() => setTab('teams')} className={tab === 'teams' ? 'btn-primary' : 'btn-secondary'}>
-            <Users size={14} /> Teams ({teams.length})
-          </button>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="ops-tabs">
+            <button type="button" onClick={() => setTab('users')} className={`ops-tab ${tab === 'users' ? 'active' : ''}`}>
+              Users ({users.length})
+            </button>
+            <button type="button" onClick={() => setTab('teams')} className={`ops-tab ${tab === 'teams' ? 'active' : ''}`}>
+              <Users size={14} /> Teams ({teams.length})
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => (tab === 'users' ? setShowAddUser(true) : setShowAddTeam(true))}
@@ -165,6 +168,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
         </div>
       )}
 
+      <div ref={tabRef}>
       {tab === 'users' ? (
         <div className="ops-card ppl-anim" style={{ padding: 0, overflowX: 'auto' }}>
           <table className="ops-table">
@@ -178,41 +182,41 @@ export const PeopleAndTeamsPage: React.FC = () => {
                 <th>Reports To</th>
                 <th>Status</th>
                 <th>Active Tickets</th>
-                <th></th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td style={{ fontWeight: 600 }}>{u.name}</td>
-                  <td className="font-mono" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{u.name}</td>
+                  <td className="font-mono" style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                     {u.username || '—'}
                   </td>
-                  <td>{u.email}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{u.email}</td>
                   <td>
                     <span className="badge badge-progress">{u.role.name}</span>
                     {Boolean(u.granted_permissions?.length) && (
-                      <div style={{ fontSize: '10.5px', color: 'var(--primary)', marginTop: '2px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--primary)', marginTop: '3px', whiteSpace: 'nowrap' }}>
                         +{u.granted_permissions?.length} direct grant(s)
                       </div>
                     )}
                   </td>
-                  <td>{u.seniority}</td>
-                  <td>{u.reports_to_name || '—'}</td>
+                  <td style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{u.seniority}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{u.reports_to_name || '—'}</td>
                   <td>
                     <span className={`badge ${u.is_active ? 'badge-resolved' : 'badge-high'}`}>
                       {u.is_active ? 'Active' : 'Pending'}
                     </span>
                   </td>
-                  <td className="font-mono">{u.active_tickets}</td>
-                  <td style={{ display: 'flex', gap: '6px' }}>
-                    {u.role.slug !== 'super_admin' && (
-                      <>
+                  <td className="font-mono" style={{ textAlign: 'center' }}>{u.active_tickets}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    {u.role.slug !== 'super_admin' ? (
+                      <div className="ops-table-actions">
                         <button
                           type="button"
                           onClick={() => setEditingUser(u)}
                           className="btn-secondary"
-                          style={{ padding: '3px 9px', fontSize: '11.5px' }}
+                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
                         >
                           <Settings2 size={12} /> Access
                         </button>
@@ -220,7 +224,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
                           type="button"
                           onClick={() => handleToggleActive(u.id, !u.is_active)}
                           className="btn-secondary"
-                          style={{ padding: '3px 9px', fontSize: '11.5px' }}
+                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
                         >
                           {u.is_active ? 'Deactivate' : 'Activate'}
                         </button>
@@ -230,12 +234,14 @@ export const PeopleAndTeamsPage: React.FC = () => {
                             onClick={() => handleDeleteUser(u)}
                             title={`Delete ${u.name}`}
                             className="btn-secondary"
-                            style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                            style={{ padding: '4px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
                           >
                             <Trash2 size={12} />
                           </button>
                         )}
-                      </>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '11.5px', color: 'var(--text-subtle)', whiteSpace: 'nowrap' }}>Protected</span>
                     )}
                   </td>
                 </tr>
@@ -244,14 +250,14 @@ export const PeopleAndTeamsPage: React.FC = () => {
           </table>
         </div>
       ) : (
-        <div className="ops-card ppl-anim" style={{ padding: 0 }}>
+        <div className="ops-card ppl-anim" style={{ padding: 0, overflowX: 'auto' }}>
           <table className="ops-table">
             <thead>
               <tr>
                 <th>Team Name</th>
                 <th>Type</th>
                 <th>Members</th>
-                <th></th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -264,21 +270,23 @@ export const PeopleAndTeamsPage: React.FC = () => {
               ) : (
                 teams.map((t) => (
                   <tr key={t.id}>
-                    <td style={{ fontWeight: 600 }}>{t.name}</td>
+                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{t.name}</td>
                     <td>
                       <span className="badge badge-medium">{t.team_type}</span>
                     </td>
                     <td>{t.members.map((m) => m.name).join(', ') || '—'}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTeam(t)}
-                        title={`Delete ${t.name}`}
-                        className="btn-secondary"
-                        style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
-                      >
-                        <Trash2 size={12} /> Delete
-                      </button>
+                      <div className="ops-table-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTeam(t)}
+                          title={`Delete ${t.name}`}
+                          className="btn-secondary"
+                          style={{ padding: '4px 10px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -287,6 +295,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
           </table>
         </div>
       )}
+      </div>
 
       {showAddUser && (
         <AddUserModal

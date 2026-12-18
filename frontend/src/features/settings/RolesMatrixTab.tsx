@@ -223,7 +223,7 @@ export const RolesMatrixTab: React.FC = () => {
         </button>
       </form>
 
-      <div className="ops-card" style={{ padding: 0 }}>
+      <div className="ops-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="ops-table">
           <thead>
             <tr>
@@ -265,7 +265,7 @@ export const RolesMatrixTab: React.FC = () => {
                 </td>
                 <td style={{ textAlign: 'right' }}>
                   {r.slug !== 'super_admin' ? (
-                    <div style={{ display: 'inline-flex', gap: '6px' }}>
+                    <div className="ops-table-actions">
                       <button
                         type="button"
                         className="btn-secondary"

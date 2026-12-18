@@ -100,7 +100,7 @@ export const WorkflowStatusesTab: React.FC = () => {
         </div>
       </form>
 
-      <div className="ops-card" style={{ padding: 0 }}>
+      <div className="ops-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="ops-table">
           <thead>
             <tr>

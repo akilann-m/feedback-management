@@ -32,7 +32,7 @@ export const MailboxesTab: React.FC = () => {
   };
 
   return (
-    <div className="ops-card set-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div className="ops-card set-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px', overflowX: 'auto' }}>
       <form onSubmit={handleSaveMailbox} style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr auto', gap: '10px' }}>
         <input
           type="email"

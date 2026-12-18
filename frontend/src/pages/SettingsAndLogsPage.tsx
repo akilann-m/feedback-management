@@ -19,19 +19,19 @@ export const SettingsAndLogsPage: React.FC = () => {
         <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Settings</h1>
       </div>
 
-      <div className="set-anim" style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setTab('statuses')} className={tab === 'statuses' ? 'btn-primary' : 'btn-secondary'}>
+      <div className="set-anim ops-tabs" style={{ marginBottom: '16px', flexWrap: 'wrap' }}>
+        <button type="button" onClick={() => setTab('statuses')} className={`ops-tab ${tab === 'statuses' ? 'active' : ''}`}>
           <Clock size={14} /> Workflow Statuses
         </button>
         {hasPermission('role:manage') && (
-          <button type="button" onClick={() => setTab('roles')} className={tab === 'roles' ? 'btn-primary' : 'btn-secondary'}>
+          <button type="button" onClick={() => setTab('roles')} className={`ops-tab ${tab === 'roles' ? 'active' : ''}`}>
             <Shield size={14} /> Roles & Permissions
           </button>
         )}
-        <button type="button" onClick={() => setTab('mailboxes')} className={tab === 'mailboxes' ? 'btn-primary' : 'btn-secondary'}>
+        <button type="button" onClick={() => setTab('mailboxes')} className={`ops-tab ${tab === 'mailboxes' ? 'active' : ''}`}>
           <Mail size={14} /> Source Mailboxes
         </button>
-        <button type="button" onClick={() => setTab('logs')} className={tab === 'logs' ? 'btn-primary' : 'btn-secondary'}>
+        <button type="button" onClick={() => setTab('logs')} className={`ops-tab ${tab === 'logs' ? 'active' : ''}`}>
           <ShieldCheck size={14} /> Audit & Email Logs
         </button>
       </div>

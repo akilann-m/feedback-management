@@ -62,7 +62,7 @@ export const AuditAndEmailLogsTab: React.FC = () => {
         </div>
       </div>
 
-      <div className="ops-card" style={{ padding: 0 }}>
+      <div className="ops-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="ops-table">
           <thead>
             <tr>
@@ -70,7 +70,7 @@ export const AuditAndEmailLogsTab: React.FC = () => {
               <th>User</th>
               <th>Action</th>
               <th>Details</th>
-              <th></th>
+              <th style={{ textAlign: 'right' }}></th>
             </tr>
           </thead>
           <tbody>
@@ -101,7 +101,7 @@ export const AuditAndEmailLogsTab: React.FC = () => {
       </div>
 
       <div style={{ fontWeight: 700, fontSize: '14px' }}>Email Delivery Log</div>
-      <div className="ops-card" style={{ padding: 0 }}>
+      <div className="ops-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="ops-table">
           <thead>
             <tr>
