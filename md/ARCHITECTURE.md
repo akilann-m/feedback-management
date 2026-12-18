@@ -185,3 +185,22 @@ To avoid Git merge conflicts when multiple engineers build features simultaneous
 3. **Hierarchy Rank Enforcement (`assert_hierarchy_authority`)**: Users cannot create, elevate, or assign permissions/projects equal to or above their own `hierarchy_rank` unless holding `super_admin` (`rank = 100`).
 4. **Hard Space Boundary**: Client accounts (`dashboard_archetype = client`) are rejected at the API layer if assigned to `internal` projects, cannot query `internal` space projects, and cannot view `internal_only` modules, categories, or internal comments.
 5. **Evidence Vault Controls**: Rejects dangerous executable extensions/MIME types, streams optional ClamAV antivirus inspection, and issues time-limited signed download URLs (`evidence/{id}/file?token=...`).
+
+---
+
+## 8. Tech Stack Deep-Dive (Functional Mechanics)
+
+### Frontend & Edge Delivery
+- **React 19 + TypeScript (`frontend/src/`)**: Provides strict compile-time typing across API payloads (`src/api/*.ts`) and dynamic schema-driven forms (`DynamicTicketModal.tsx`). Splitting pages into `src/features/{people,profile,settings,tickets}/` isolates state and avoids cross-feature regressions.
+- **Vite 8 (`npm run build`)**: Runs `tsc -b && vite build` to verify TypeScript project references and produce content-hashed production bundles (`dist/assets/*`, including Vite-imported transparent brand logos from `src/assets/`).
+- **Nginx `1.27-alpine` (`frontend/nginx.conf`)**: Serves the compiled static SPA and reverse-proxies `/api/v1/*` to `backend:8000` inside Docker. Keeping browser traffic on one origin (`http://localhost:5173`) allows `HttpOnly` JWT cookies to travel automatically with zero cross-origin friction.
+- **React Router 7 + TanStack Query 5**: React Router guards portals by `dashboard_archetype`, while TanStack Query caches server responses (`staleTime: 10s`) and invalidates targeted keys (`['tickets']`, `['projects']`, `['bs-hub']`, `['rbac-users']`) right after mutations or deletes.
+- **GSAP (`@gsap/react`, `src/lib/motion.ts`) + Recharts + Lucide**: GSAP drives GPU-composited (`force3D: true`), reduced-motion-safe entrances (`useStaggerEntrance`, `useModalEntrance`, `useSlideReveal`, `useTabPanelTransition`, `useSidebarEntrance`, `useListRowRipple`), while Recharts renders live module/severity/status charts in **Survey Charts**.
+
+### Backend, Data & Background Processing
+- **FastAPI + Pydantic v2 (`backend/app/modules/`)**: Asynchronous ASGI HTTP handlers validate every input schema with Pydantic, attach per-request security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), and auto-generate Swagger docs (`/docs`).
+- **PostgreSQL 16 + Async SQLAlchemy 2.0 (`asyncpg`)**: Stores **21 normalized tables** (full schema & wiring in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)). Relational foreign keys enforce hard integrity (`RESTRICT` on statuses in use, `CASCADE` on project teardown, `SET NULL` when deleting optional module/category metadata), while `JSONB` columns store per-user `granted_permissions`, UI column preferences, email lists, and ticket `custom_fields`.
+- **Redis 7 + ARQ (`worker.py`)**: Redis acts as a fast in-memory store for `revoked_jti:*` logout blacklisting and `email_dedup:*` webhook deduplication, while ARQ runs scheduled background transitions (`auto_close_released_tickets` every 15 minutes) completely decoupled from API request latency.
+- **Argon2-cffi + PyJWT (`security.py`)**: Passwords hash with Argon2id; login sets short-lived `access_token` (`60m`) and `refresh_token` (`7d`) `HS256` JWTs in `HttpOnly` cookies.
+- **OpenPyXL + Evidence Vault + ClamAV**: `tickets/analytics_export_router.py` streams filtered `.xlsx` workbooks directly into HTTP responses; `evidence_vault/router.py` checks file extensions/MIME/size (`50 MB` max), runs ClamAV inspection (`optional` or `required` policy), persists binaries to `vault_data`, and issues HMAC-signed download URLs.
+- **Docker Compose (`compose.yaml`)**: Orchestrates `postgres`, `redis`, `backend`, `worker`, `frontend`, and the optional `--profile security` `clamav` container with health-gated startup (`condition: service_healthy`).

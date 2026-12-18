@@ -176,3 +176,44 @@ All Pydantic request/response schemas live cleanly inside each backend domain pa
 - `backend/app/modules/projects/schemas.py` — `ProjectCreate`, `ProjectUpdate`, `ProjectMemberAssign`, `ProjectTeamAssign`, `ModuleCreate`, `ModuleUpdate`, `CategoryCreate`, `CategoryUpdate`, `StatusCreate`.
 - `backend/app/modules/tickets/schemas.py` — `TicketCreate`, `TicketUpdate`, `BulkUpdateRequest`, `CommentCreate`, `MeetingNoteCreate`.
 - Frontend TypeScript counterparts mirror these shapes in `frontend/src/api/{auth,projects,tickets}.ts`.
+
+---
+
+## 7. Database & Redis Connection Wiring
+
+```mermaid
+flowchart TB
+    Env[".env / compose.yaml<br/>DATABASE_URL & REDIS_URL"] --> Settings["core/config.py (Settings)"]
+    Settings -->|"postgresql+asyncpg://..."| Engine["db/session.py<br/>create_async_engine (pool_pre_ping=True)<br/>AsyncSessionLocal"]
+    Settings -->|"redis://..."| RedisAPI["core/security.py<br/>get_redis() singleton<br/>Redis.from_url(..., decode_responses=True)"]
+    Settings -->|"redis://..."| RedisARQ["worker.py<br/>WorkerSettings.redis_settings<br/>RedisSettings.from_dsn()"]
+
+    Engine --> GetDB["get_db() FastAPI Depends<br/>Per-request AsyncSession"]
+    Engine --> Lifespan["main.py lifespan<br/>seed_initial_data(db)"]
+    Engine --> WorkerDB["worker.py cron<br/>AsyncSessionLocal()"]
+```
+
+### PostgreSQL Connection Lifecycle
+1. **Configuration (`backend/app/core/config.py`)**:
+   - `Settings.DATABASE_URL` loads from `.env` or container environment.
+   - Local host default: `postgresql+asyncpg://opsdesk:opsdesk_dev_pass@127.0.0.1:5439/opsdesk` (`5439` maps to container port `5432`).
+   - Docker internal service URL (`compose.yaml`): `postgresql+asyncpg://...@postgres:5432/opsdesk`.
+2. **Engine & Session Pool (`backend/app/db/session.py`)**:
+   - `engine = create_async_engine(settings.DATABASE_URL, echo=False, pool_pre_ping=True)` maintains pooled async `asyncpg` connections (`pool_pre_ping=True` validates stale TCP connections before checkout).
+   - `AsyncSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)` yields non-expiring sessions across async awaits.
+3. **Request Injection, Lifespan & Health**:
+   - **Per-Request**: Routers declare `db: AsyncSession = Depends(get_db)`, which opens an `AsyncSessionLocal()` context and closes it cleanly in `finally`.
+   - **Startup Bootstrap (`backend/app/main.py`)**: The `@asynccontextmanager async def lifespan` hook opens `AsyncSessionLocal()` once on boot to execute idempotent `seed_initial_data(db)` (system roles, 30 permissions, 9 default workflow statuses).
+   - **Worker Cron (`backend/app/worker.py`)**: `auto_close_released_tickets` opens `AsyncSessionLocal()` independently on its 15-minute schedule without touching API worker pools.
+   - **Health Probe (`GET /api/v1/health`)**: Runs `SELECT 1` on `AsyncSessionLocal()` and sets `"postgres": true/false`.
+
+### Redis Connection Lifecycle
+1. **Configuration (`backend/app/core/config.py`)**:
+   - Local host default: `redis://localhost:6379/0`; Docker internal URL (`compose.yaml`): `redis://redis:6379/0`.
+2. **FastAPI Async Client (`backend/app/core/security.py`)**:
+   - `get_redis()` initializes a shared lazy singleton `_redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)`.
+   - **Session Revocation**: On logout (`POST /auth/logout`), `revoke_token_jti(jti, ttl)` runs `setex("revoked_jti:{jti}", ttl, "1")`; protected requests call `is_token_revoked(jti)` inside `core/deps.py`.
+   - **Webhook Deduplication (`services/email_service.py`)**: Prevents duplicate ticket/comment writes across inbound email retries using `60s` Redis keys (`email_dedup:{hash}`).
+   - **Health Probe (`GET /api/v1/health`)**: Calls `await get_redis().ping()` and sets `"redis": true/false`.
+3. **ARQ Background Worker (`backend/app/worker.py`)**:
+   - `WorkerSettings.redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)` connects the standalone `worker` container (`python -m arq app.worker.WorkerSettings`) to Redis to schedule `auto_close_released_tickets` every 15 minutes (`minute={0, 15, 30, 45}`).
