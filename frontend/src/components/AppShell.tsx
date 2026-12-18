@@ -7,11 +7,8 @@ import {
   FolderKanban,
   LogOut,
   Plus,
-  Sun,
-  Moon,
   Layers,
   Users,
-  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -21,7 +18,7 @@ interface AppShellProps {
 }
 
 export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) => {
-  const { user, theme, toggleTheme, logout, hasPermission } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
 
   if (!user) return null;
@@ -239,23 +236,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
             </div>
           </NavLink>
 
-          <a
-            href="/profile"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open profile in new tab"
-            style={{
-              color: 'var(--text-on-dark-muted)',
-              padding: '5px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '4px',
-            }}
-          >
-            <ExternalLink size={14} />
-          </a>
-
           <button
             type="button"
             onClick={handleLogout}
@@ -280,11 +260,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button type="button" onClick={toggleTheme} className="btn-secondary" title="Toggle Dark / Light Theme">
-              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </button>
-
             <button type="button" onClick={onRaiseTicket} className="btn-primary">
               <Plus size={14} />
               <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
