@@ -122,6 +122,17 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
     }
   };
 
+  const handleDeleteComment = async (commentId: string) => {
+    if (!ticket || !window.confirm('Delete this comment?')) return;
+    setError('');
+    try {
+      await apiFetch(`/tickets/${ticket.id}/comments/${commentId}`, { method: 'DELETE' });
+      await refetch();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete comment');
+    }
+  };
+
   const handleUploadEvidence = async (file: File) => {
     if (!ticket) return;
     setError('');
@@ -307,13 +318,25 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
                               : 'rgba(245, 158, 11, 0.1)',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', marginBottom: '4px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', marginBottom: '4px', gap: '8px' }}>
                           <strong>
                             {c.author_name} · <span style={{ color: 'var(--text-subtle)', fontWeight: 500 }}>{c.author_role_label}</span>
                           </strong>
-                          <span className="badge badge-medium" style={{ fontSize: '10px' }}>
-                            {c.visibility.replace('_', ' ')}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span className="badge badge-medium" style={{ fontSize: '10px' }}>
+                              {c.visibility.replace('_', ' ')}
+                            </span>
+                            {(hasPermission('ticket:triage') || hasPermission('ticket:delete') || c.author_name === user?.name) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(c.id)}
+                                title="Delete comment"
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--urgent-text)', padding: '2px' }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div style={{ fontSize: '13px', whiteSpace: 'pre-wrap' }}>{c.content}</div>
                       </div>

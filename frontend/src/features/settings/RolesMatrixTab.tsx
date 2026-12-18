@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Settings2 } from 'lucide-react';
+import { Settings2, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import type { Archetype } from '../../api/auth';
 
@@ -10,6 +10,7 @@ interface RoleRow {
   name: string;
   dashboard_archetype: string;
   hierarchy_rank: number;
+  is_system_default?: boolean;
   permissions: string[];
 }
 
@@ -42,6 +43,7 @@ export const RolesMatrixTab: React.FC = () => {
   const [rRank, setRRank] = useState(30);
   const [rPerms, setRPerms] = useState<string[]>(DEFAULT_ROLE_PERMS);
   const [roleMsg, setRoleMsg] = useState('');
+  const [roleErr, setRoleErr] = useState('');
 
   const resetRoleForm = () => {
     setEditingRoleId(null);
@@ -55,6 +57,7 @@ export const RolesMatrixTab: React.FC = () => {
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     setRoleMsg('');
+    setRoleErr('');
     if (editingRoleId) {
       await apiFetch(`/rbac/roles/${editingRoleId}`, {
         method: 'PATCH',
@@ -87,6 +90,20 @@ export const RolesMatrixTab: React.FC = () => {
     await queryClient.invalidateQueries({ queryKey: ['projects'] });
   };
 
+  const handleDeleteRole = async (r: RoleRow) => {
+    if (!window.confirm(`Delete custom role "${r.name}"?`)) return;
+    setRoleMsg('');
+    setRoleErr('');
+    try {
+      await apiFetch(`/rbac/roles/${r.id}`, { method: 'DELETE' });
+      if (editingRoleId === r.id) resetRoleForm();
+      await refetchRoles();
+      setRoleMsg(`Deleted role '${r.name}'.`);
+    } catch (err) {
+      setRoleErr(err instanceof Error ? err.message : 'Failed to delete role');
+    }
+  };
+
   return (
     <div className="set-anim" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {roleMsg && (
@@ -95,6 +112,14 @@ export const RolesMatrixTab: React.FC = () => {
           style={{ padding: '10px 14px', borderColor: 'var(--resolved-dot)', fontSize: '12.5px', fontWeight: 600 }}
         >
           ✓ {roleMsg}
+        </div>
+      )}
+      {roleErr && (
+        <div
+          className="ops-card"
+          style={{ padding: '10px 14px', borderColor: 'var(--urgent-dot)', color: 'var(--urgent-text)', fontSize: '12.5px', fontWeight: 600 }}
+        >
+          {roleErr}
         </div>
       )}
 
@@ -240,22 +265,36 @@ export const RolesMatrixTab: React.FC = () => {
                 </td>
                 <td style={{ textAlign: 'right' }}>
                   {r.slug !== 'super_admin' ? (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                      onClick={() => {
-                        setEditingRoleId(r.id);
-                        setRSlug(r.slug);
-                        setRName(r.name);
-                        setRArchetype(r.dashboard_archetype as Archetype);
-                        setRRank(r.hierarchy_rank);
-                        setRPerms(r.permissions);
-                        setRoleMsg('');
-                      }}
-                    >
-                      <Settings2 size={12} /> Edit Matrix
-                    </button>
+                    <div style={{ display: 'inline-flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                        onClick={() => {
+                          setEditingRoleId(r.id);
+                          setRSlug(r.slug);
+                          setRName(r.name);
+                          setRArchetype(r.dashboard_archetype as Archetype);
+                          setRRank(r.hierarchy_rank);
+                          setRPerms(r.permissions);
+                          setRoleMsg('');
+                          setRoleErr('');
+                        }}
+                      >
+                        <Settings2 size={12} /> Edit Matrix
+                      </button>
+                      {!r.is_system_default && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRole(r)}
+                          title={`Delete ${r.name}`}
+                          className="btn-secondary"
+                          style={{ padding: '4px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <span style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Full Governance</span>
                   )}

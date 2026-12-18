@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { UserPlus, Users, Settings2 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { UserPlus, Users, Settings2, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance } from '../lib/motion';
 import type { PermissionOption, RoleOption, TeamRow, UserRow } from '../features/people/types';
 import { AddUserModal } from '../features/people/AddUserModal';
@@ -9,11 +10,14 @@ import { EditUserAccessModal } from '../features/people/EditUserAccessModal';
 import { AddTeamModal } from '../features/people/AddTeamModal';
 
 export const PeopleAndTeamsPage: React.FC = () => {
+  const { user: currentUser } = useAuth();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<'users' | 'teams'>('users');
   const [showAddUser, setShowAddUser] = useState(false);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
   const [msg, setMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
 
   const { data: usersRes, refetch: refetchUsers } = useQuery({
     queryKey: ['rbac-users', 'all'],
@@ -39,12 +43,39 @@ export const PeopleAndTeamsPage: React.FC = () => {
   const animRef = useStaggerEntrance('.ppl-anim', [tab]);
 
   const handleToggleActive = async (userId: string, activate: boolean) => {
+    setErrMsg('');
     await apiFetch(`/rbac/users/${userId}`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active: activate }),
     });
     await refetchUsers();
     setMsg(activate ? 'Account approved and activated.' : 'Account deactivated.');
+  };
+
+  const handleDeleteUser = async (u: UserRow) => {
+    if (!window.confirm(`Delete user "${u.name}" (${u.email})?`)) return;
+    setErrMsg('');
+    try {
+      await apiFetch(`/rbac/users/${u.id}`, { method: 'DELETE' });
+      await refetchUsers();
+      await queryClient.invalidateQueries({ queryKey: ['rbac-teams'] });
+      setMsg(`Deleted user '${u.name}'.`);
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Failed to delete user');
+    }
+  };
+
+  const handleDeleteTeam = async (t: TeamRow) => {
+    if (!window.confirm(`Delete team "${t.name}"?`)) return;
+    setErrMsg('');
+    try {
+      await apiFetch(`/rbac/teams/${t.id}`, { method: 'DELETE' });
+      await refetchTeams();
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      setMsg(`Deleted team '${t.name}'.`);
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Failed to delete team');
+    }
   };
 
   return (
@@ -87,6 +118,15 @@ export const PeopleAndTeamsPage: React.FC = () => {
           style={{ marginBottom: '14px', padding: '10px 14px', borderColor: 'var(--resolved-dot)', fontSize: '12.5px', fontWeight: 600 }}
         >
           ✓ {msg}
+        </div>
+      )}
+
+      {errMsg && (
+        <div
+          className="ops-card ppl-anim"
+          style={{ marginBottom: '14px', padding: '10px 14px', borderColor: 'var(--urgent-dot)', color: 'var(--urgent-text)', fontSize: '12.5px', fontWeight: 600 }}
+        >
+          {errMsg}
         </div>
       )}
 
@@ -184,6 +224,17 @@ export const PeopleAndTeamsPage: React.FC = () => {
                         >
                           {u.is_active ? 'Deactivate' : 'Activate'}
                         </button>
+                        {currentUser?.id !== u.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            title={`Delete ${u.name}`}
+                            className="btn-secondary"
+                            style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
@@ -200,12 +251,13 @@ export const PeopleAndTeamsPage: React.FC = () => {
                 <th>Team Name</th>
                 <th>Type</th>
                 <th>Members</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {teams.length === 0 ? (
                 <tr>
-                  <td colSpan={3} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-subtle)' }}>
+                  <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-subtle)' }}>
                     No teams created yet.
                   </td>
                 </tr>
@@ -217,6 +269,17 @@ export const PeopleAndTeamsPage: React.FC = () => {
                       <span className="badge badge-medium">{t.team_type}</span>
                     </td>
                     <td>{t.members.map((m) => m.name).join(', ') || '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTeam(t)}
+                        title={`Delete ${t.name}`}
+                        className="btn-secondary"
+                        style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}

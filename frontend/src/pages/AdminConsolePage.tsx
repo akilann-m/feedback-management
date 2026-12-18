@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderPlus, Settings2, X } from 'lucide-react';
+import { FolderPlus, Settings2, Trash2, X } from 'lucide-react';
 import { apiFetch, ProjectItem } from '../lib/api';
 import { useModalEntrance, useStaggerEntrance } from '../lib/motion';
 import { ProjectManageModal } from '../components/ProjectManageModal';
@@ -9,7 +9,7 @@ export const AdminConsolePage: React.FC = () => {
   const queryClient = useQueryClient();
   const [spaceFilter, setSpaceFilter] = useState<'all' | 'external' | 'internal'>('all');
   const [showNewModal, setShowNewModal] = useState(false);
-  const [managingProject, setManagingProject] = useState<ProjectItem | null>(null);
+  const [managingProjectId, setManagingProjectId] = useState<string | null>(null);
 
   const [pCode, setPCode] = useState('');
   const [pName, setPName] = useState('');
@@ -23,8 +23,19 @@ export const AdminConsolePage: React.FC = () => {
     queryFn: () => apiFetch<{ data: ProjectItem[] }>('/projects'),
   });
 
-  const projects = (projectsRes?.data || []).filter((p) => spaceFilter === 'all' || p.space_type === spaceFilter);
+  const allProjects = projectsRes?.data || [];
+  const projects = allProjects.filter((p) => spaceFilter === 'all' || p.space_type === spaceFilter);
+  const managingProject = allProjects.find((p) => p.id === managingProjectId) || null;
   const animRef = useStaggerEntrance('.adm-anim', [projects.length, spaceFilter]);
+
+  const handleDeleteProject = async (p: ProjectItem) => {
+    if (!window.confirm(`Delete project "${p.name}" (${p.code}) and all its tickets?`)) return;
+    await apiFetch(`/projects/${p.id}`, { method: 'DELETE' });
+    if (managingProjectId === p.id) setManagingProjectId(null);
+    await refetch();
+    await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
+    await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+  };
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +96,7 @@ export const AdminConsolePage: React.FC = () => {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: '16px' }}>
           {projects.map((p) => (
-            <div key={p.id} className="ops-card adm-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div key={p.id} className="ops-card ops-card-lift adm-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px' }}>
@@ -100,9 +111,14 @@ export const AdminConsolePage: React.FC = () => {
                   {p.client_org_name && <div style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{p.client_org_name}</div>}
                 </div>
 
-                <button type="button" onClick={() => setManagingProject(p)} className="btn-secondary" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                  <Settings2 size={13} /> Manage
-                </button>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button type="button" onClick={() => setManagingProjectId(p.id)} className="btn-secondary" style={{ padding: '5px 10px', fontSize: '12px' }}>
+                    <Settings2 size={13} /> Manage
+                  </button>
+                  <button type="button" onClick={() => handleDeleteProject(p)} title={`Delete ${p.name}`} className="btn-secondary" style={{ padding: '5px 8px', color: 'var(--urgent-text)' }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
 
               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -134,7 +150,7 @@ export const AdminConsolePage: React.FC = () => {
       {managingProject && (
         <ProjectManageModal
           project={managingProject}
-          onClose={() => setManagingProject(null)}
+          onClose={() => setManagingProjectId(null)}
         />
       )}
     </div>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import type { ProjectItem } from '../../api/projects';
 import { useModalEntrance } from '../../lib/motion';
@@ -45,6 +45,12 @@ export const MeetingNotesModal: React.FC<Props> = ({ projectId, projects, select
     setMnTitle('');
     setMnAttendees('');
     setMnSummary('');
+    refetchMeetings();
+  };
+
+  const handleDeleteNote = async (noteId: string, title: string) => {
+    if (!targetProject || !window.confirm(`Delete meeting note "${title}"?`)) return;
+    await apiFetch(`/projects/${targetProject}/meeting-notes/${noteId}`, { method: 'DELETE' });
     refetchMeetings();
   };
 
@@ -102,7 +108,18 @@ export const MeetingNotesModal: React.FC<Props> = ({ projectId, projects, select
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {(meetingsRes?.data || []).map((m) => (
             <div key={m.id} className="ops-card" style={{ padding: '12px', backgroundColor: 'var(--bg-card-subtle)' }}>
-              <div style={{ fontWeight: 600, fontSize: '13.5px' }}>{m.title}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <div style={{ fontWeight: 600, fontSize: '13.5px' }}>{m.title}</div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteNote(m.id, m.title)}
+                  title="Delete meeting note"
+                  className="btn-secondary"
+                  style={{ padding: '2px 7px', color: 'var(--urgent-text)' }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-subtle)', marginBottom: '4px' }}>
                 {new Date(m.meeting_date).toLocaleString()} · {m.attendees.join(', ')}
               </div>

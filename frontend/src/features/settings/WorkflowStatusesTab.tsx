@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import type { WorkflowStatusItem } from '../../api/projects';
 
 export const WorkflowStatusesTab: React.FC = () => {
   const { data: statusesRes, refetch: refetchStatuses } = useQuery({
     queryKey: ['statuses', 'global'],
-    queryFn: () => apiFetch<{ data: WorkflowStatusItem[] }>('/statuses?include_archived=true'),
+    queryFn: () => apiFetch<{ data: WorkflowStatusItem[] }>('/statuses'),
   });
 
   const [stName, setStName] = useState('');
@@ -16,9 +16,11 @@ export const WorkflowStatusesTab: React.FC = () => {
   const [stAging, setStAging] = useState(true);
   const [stRemarks, setStRemarks] = useState(false);
   const [stAutoHours, setStAutoHours] = useState('');
+  const [error, setError] = useState('');
 
   const handleAddStatus = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     await apiFetch('/statuses', {
       method: 'POST',
       body: JSON.stringify({
@@ -36,8 +38,27 @@ export const WorkflowStatusesTab: React.FC = () => {
     await refetchStatuses();
   };
 
+  const handleDeleteStatus = async (s: WorkflowStatusItem) => {
+    if (!window.confirm(`Delete workflow status "${s.name}"?`)) return;
+    setError('');
+    try {
+      await apiFetch(`/statuses/${s.id}`, { method: 'DELETE' });
+      await refetchStatuses();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete workflow status');
+    }
+  };
+
   return (
     <div className="set-anim" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {error && (
+        <div
+          className="ops-card"
+          style={{ padding: '10px 14px', borderColor: 'var(--urgent-dot)', color: 'var(--urgent-text)', fontSize: '12.5px', fontWeight: 600 }}
+        >
+          {error}
+        </div>
+      )}
       <form onSubmit={handleAddStatus} className="ops-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.2fr 120px auto', gap: '10px' }}>
           <input
@@ -89,6 +110,7 @@ export const WorkflowStatusesTab: React.FC = () => {
               <th>Aging</th>
               <th>Remarks Req</th>
               <th>Auto-Close</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -101,6 +123,17 @@ export const WorkflowStatusesTab: React.FC = () => {
                 <td>{s.requires_remarks ? 'Yes' : 'No'}</td>
                 <td className="font-mono" style={{ fontSize: '11.5px' }}>
                   {s.auto_close_hours ? `${s.auto_close_hours}h` : '—'}
+                </td>
+                <td style={{ textAlign: 'right' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStatus(s)}
+                    title={`Delete ${s.name}`}
+                    className="btn-secondary"
+                    style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                  >
+                    <Trash2 size={12} /> Delete
+                  </button>
                 </td>
               </tr>
             ))}

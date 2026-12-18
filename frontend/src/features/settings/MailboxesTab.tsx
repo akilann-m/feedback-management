@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 
 export const MailboxesTab: React.FC = () => {
@@ -21,6 +22,12 @@ export const MailboxesTab: React.FC = () => {
       body: JSON.stringify({ provider: mbProvider, mailbox_address: mbAddress }),
     });
     setMbAddress('');
+    await refetchMailboxes();
+  };
+
+  const handleDeleteMailbox = async (id: string, addr: string) => {
+    if (!window.confirm(`Delete source mailbox "${addr}"?`)) return;
+    await apiFetch(`/notifications/mailboxes/${id}`, { method: 'DELETE' });
     await refetchMailboxes();
   };
 
@@ -50,6 +57,7 @@ export const MailboxesTab: React.FC = () => {
             <th>Mailbox</th>
             <th>Provider</th>
             <th>Status</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -59,6 +67,17 @@ export const MailboxesTab: React.FC = () => {
               <td>{m.provider}</td>
               <td>
                 <span className="badge badge-resolved">{m.last_sync_status}</span>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteMailbox(m.id, m.mailbox_address)}
+                  title={`Delete ${m.mailbox_address}`}
+                  className="btn-secondary"
+                  style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}
+                >
+                  <Trash2 size={12} /> Delete
+                </button>
               </td>
             </tr>
           ))}

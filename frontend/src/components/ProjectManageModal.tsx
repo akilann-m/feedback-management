@@ -8,7 +8,7 @@ import {
   ProjectModuleItem,
   Severity,
 } from '../lib/api';
-import { useModalEntrance } from '../lib/motion';
+import { useModalEntrance, useTabPanelTransition } from '../lib/motion';
 
 interface ProjectManageModalProps {
   project: ProjectItem;
@@ -19,16 +19,17 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
   const modalRef = useModalEntrance();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'taxonomies' | 'people' | 'email'>('taxonomies');
+  const tabBodyRef = useTabPanelTransition(tab);
   const [msg, setMsg] = useState('');
 
   const { data: modsRes, refetch: refetchMods } = useQuery({
-    queryKey: ['modules', project.id, 'all'],
-    queryFn: () => apiFetch<{ data: ProjectModuleItem[] }>(`/projects/${project.id}/modules?include_archived=true`),
+    queryKey: ['modules', project.id],
+    queryFn: () => apiFetch<{ data: ProjectModuleItem[] }>(`/projects/${project.id}/modules`),
   });
 
   const { data: catsRes, refetch: refetchCats } = useQuery({
-    queryKey: ['categories', project.id, 'all'],
-    queryFn: () => apiFetch<{ data: ProjectCategoryItem[] }>(`/projects/${project.id}/categories?include_archived=true`),
+    queryKey: ['categories', project.id],
+    queryFn: () => apiFetch<{ data: ProjectCategoryItem[] }>(`/projects/${project.id}/categories`),
   });
 
   const { data: membersRes, refetch: refetchMembers } = useQuery({
@@ -118,12 +119,12 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
     flash('Module added');
   };
 
-  const handleToggleModule = async (m: ProjectModuleItem) => {
-    await apiFetch(`/projects/${project.id}/modules/${m.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: m.status === 'active' ? 'archived' : 'active' }),
-    });
+  const handleDeleteModule = async (m: ProjectModuleItem) => {
+    if (!window.confirm(`Delete module "${m.name}"?`)) return;
+    await apiFetch(`/projects/${project.id}/modules/${m.id}`, { method: 'DELETE' });
     await refetchMods();
+    await queryClient.invalidateQueries({ queryKey: ['ticket-schema'] });
+    flash('Module deleted');
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -135,7 +136,16 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
     });
     setCatName('');
     await refetchCats();
+    await queryClient.invalidateQueries({ queryKey: ['ticket-schema'] });
     flash('Category added');
+  };
+
+  const handleDeleteCategory = async (c: ProjectCategoryItem) => {
+    if (!window.confirm(`Delete category "${c.name}"?`)) return;
+    await apiFetch(`/projects/${project.id}/categories/${c.id}`, { method: 'DELETE' });
+    await refetchCats();
+    await queryClient.invalidateQueries({ queryKey: ['ticket-schema'] });
+    flash('Category deleted');
   };
 
   const handleAssignUser = async (e: React.FormEvent) => {
@@ -195,6 +205,13 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
     flash('Email alert rule saved');
   };
 
+  const handleDeleteRoute = async (ruleId: string) => {
+    if (!window.confirm('Delete this email alert rule?')) return;
+    await apiFetch(`/projects/${project.id}/email-routes/${ruleId}`, { method: 'DELETE' });
+    await refetchRoutes();
+    flash('Email alert rule deleted');
+  };
+
   const eligibleUsers = (usersRes?.data || []).filter(
     (u) => !(project.space_type === 'internal' && u.role.dashboard_archetype === 'client')
   );
@@ -240,7 +257,7 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
         </div>
 
         {/* Body */}
-        <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <div ref={tabBodyRef} style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {tab === 'taxonomies' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
               {/* Modules */}
@@ -260,11 +277,11 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
                   {(modsRes?.data || []).map((m) => (
                     <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
                       <div>
-                        <span style={{ fontWeight: 600, opacity: m.status === 'archived' ? 0.5 : 1 }}>{m.name}</span>
+                        <span style={{ fontWeight: 600 }}>{m.name}</span>
                         <span className="badge badge-medium" style={{ marginLeft: '6px', fontSize: '10px' }}>{m.visibility === 'all' ? 'Client + Dev' : 'Internal'}</span>
                       </div>
-                      <button type="button" onClick={() => handleToggleModule(m)} className="btn-secondary" style={{ padding: '2px 8px', fontSize: '11px' }}>
-                        {m.status === 'active' ? 'Archive' : 'Restore'}
+                      <button type="button" onClick={() => handleDeleteModule(m)} title={`Delete ${m.name}`} className="btn-secondary" style={{ padding: '3px 7px', color: 'var(--urgent-text)' }}>
+                        <Trash2 size={12} />
                       </button>
                     </div>
                   ))}
@@ -289,8 +306,13 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   {(catsRes?.data || []).map((c) => (
                     <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
-                      <span style={{ fontWeight: 600 }}>{c.name}</span>
-                      <span className={`badge badge-${c.default_severity}`} style={{ fontSize: '10px' }}>{c.default_severity}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontWeight: 600 }}>{c.name}</span>
+                        <span className={`badge badge-${c.default_severity}`} style={{ fontSize: '10px' }}>{c.default_severity}</span>
+                      </div>
+                      <button type="button" onClick={() => handleDeleteCategory(c)} title={`Delete ${c.name}`} className="btn-secondary" style={{ padding: '3px 7px', color: 'var(--urgent-text)' }}>
+                        <Trash2 size={12} />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -336,27 +358,33 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
 
               {/* Teams */}
               <div className="ops-card" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ fontWeight: 700, fontSize: '13.5px' }}>Attach Dev / Support Teams</div>
+                <div style={{ fontWeight: 700, fontSize: '13.5px' }}>Assign Teams to Project</div>
                 <form onSubmit={handleAssignTeam} style={{ display: 'flex', gap: '6px' }}>
                   <select required value={assignTeamId} onChange={(e) => setAssignTeamId(e.target.value)} style={{ flex: 1, height: '32px', padding: '0 8px', fontSize: '12.5px' }}>
                     <option value="">Select team...</option>
-                    {(teamsRes?.data || []).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.team_type})</option>)}
+                    {(teamsRes?.data || [])
+                      .filter((t) => !project.teams.some((pt) => pt.id === t.id))
+                      .map((t) => <option key={t.id} value={t.id}>{t.name} ({t.team_type})</option>)}
                   </select>
-                  <button type="submit" className="btn-primary" style={{ height: '32px' }}>Attach</button>
+                  <button type="submit" className="btn-primary" style={{ height: '32px' }}>Add Team</button>
                 </form>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                  {project.teams.map((t) => (
-                    <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
-                      <div>
-                        <strong>{t.name}</strong>
-                        <span className="badge badge-medium" style={{ marginLeft: '6px', fontSize: '10px' }}>{t.team_type}</span>
+                  {project.teams.length === 0 ? (
+                    <div style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>No teams assigned yet.</div>
+                  ) : (
+                    project.teams.map((t) => (
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
+                        <div>
+                          <strong>{t.name}</strong>
+                          <span className="badge badge-medium" style={{ marginLeft: '6px', fontSize: '10px' }}>{t.team_type}</span>
+                        </div>
+                        <button type="button" onClick={() => handleRemoveTeam(t.id)} title={`Remove ${t.name}`} className="btn-secondary" style={{ padding: '3px 8px', fontSize: '11.5px', color: 'var(--urgent-text)' }}>
+                          <Trash2 size={12} /> Remove
+                        </button>
                       </div>
-                      <button type="button" onClick={() => handleRemoveTeam(t.id)} className="btn-secondary" style={{ padding: '3px 7px' }}>
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -382,7 +410,7 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
 
               <div className="ops-card" style={{ padding: 0 }}>
                 <table className="ops-table">
-                  <thead><tr><th>Module</th><th>Leader</th><th>To</th><th>CC</th></tr></thead>
+                  <thead><tr><th>Module</th><th>Leader</th><th>To</th><th>CC</th><th></th></tr></thead>
                   <tbody>
                     {(routesRes?.data || []).map((r) => (
                       <tr key={r.id}>
@@ -390,6 +418,11 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
                         <td>{r.leader_name}</td>
                         <td style={{ fontSize: '12px' }}>{r.to_emails.join(', ')}</td>
                         <td style={{ fontSize: '12px' }}>{r.cc_emails.join(', ') || '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button type="button" onClick={() => handleDeleteRoute(r.id)} title="Delete rule" className="btn-secondary" style={{ padding: '3px 7px', color: 'var(--urgent-text)' }}>
+                            <Trash2 size={12} />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
