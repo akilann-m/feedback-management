@@ -14,7 +14,7 @@ from app.core.deps import (
 )
 from app.core.security import hash_password
 from app.db.session import get_db
-from app.models import Permission, Role, Team, TeamMembership, Ticket, User, WorkflowStatus
+from app.models import Permission, ProjectMembership, Role, Team, TeamMembership, Ticket, User, WorkflowStatus
 from app.modules.auth.router import _clean_username, _generate_unique_username
 from app.services.audit_service import record_audit
 
@@ -201,6 +201,44 @@ async def update_role(
     return {"status": "success", "id": str(role.id)}
 
 
+@router.delete("/roles/{role_id}")
+async def delete_role(
+    role_id: uuid.UUID,
+    actor: User = Depends(require_permission("role:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    role = (await db.execute(select(Role).where(Role.id == role_id))).scalar_one_or_none()
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    if role.is_system_default or role.slug == "super_admin":
+        raise HTTPException(status_code=400, detail="Cannot delete a system default role")
+
+    assigned_users = (
+        await db.execute(select(func.count(User.id)).where(User.role_id == role.id))
+    ).scalar_one()
+    if assigned_users > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete role '{role.name}' while {assigned_users} user(s) hold it",
+        )
+
+    for pm in (await db.execute(select(ProjectMembership).where(ProjectMembership.project_role_id == role.id))).scalars().all():
+        pm.project_role_id = None
+
+    rname = role.name
+    await db.delete(role)
+    await record_audit(
+        db,
+        actor=actor,
+        action="role.deleted",
+        entity_type="role",
+        entity_id=str(role_id),
+        what_changed=f"Deleted custom role '{rname}'",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/users")
 async def list_users(
     archetype: Optional[str] = Query(None),
@@ -376,6 +414,37 @@ async def update_user(
     return {"status": "success"}
 
 
+@router.delete("/users/{user_id}")
+async def delete_user(
+    user_id: uuid.UUID,
+    actor: User = Depends(require_permission("user:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == actor.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    if target.role.slug == "super_admin":
+        raise HTTPException(status_code=400, detail="Cannot delete Super Admin account")
+
+    assert_hierarchy_authority(actor, target.role.hierarchy_rank, target)
+
+    uname = target.name
+    uemail = target.email
+    await db.delete(target)
+    await record_audit(
+        db,
+        actor=actor,
+        action="user.deleted",
+        entity_type="user",
+        entity_id=str(user_id),
+        what_changed=f"Deleted user '{uname}' ({uemail})",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/teams")
 async def list_teams(
     _: User = Depends(get_current_user),
@@ -489,6 +558,30 @@ async def replace_team_members(
         entity_type="team",
         entity_id=str(team.id),
         what_changed=f"Updated roster for team '{team.name}' ({len(member_ids)} members)",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
+@router.delete("/teams/{team_id}")
+async def delete_team(
+    team_id: uuid.UUID,
+    actor: User = Depends(require_permission("team:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    team = (await db.execute(select(Team).where(Team.id == team_id))).scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    tname = team.name
+    await db.delete(team)
+    await record_audit(
+        db,
+        actor=actor,
+        action="team.deleted",
+        entity_type="team",
+        entity_id=str(team_id),
+        what_changed=f"Deleted team '{tname}'",
     )
     await db.commit()
     return {"status": "success"}

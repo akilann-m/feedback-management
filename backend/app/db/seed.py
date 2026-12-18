@@ -17,7 +17,7 @@ PERMISSION_CATALOG: List[tuple[str, str, str]] = [
     ("project:view_internal", "projects", "View all Internal Space projects without explicit membership"),
     ("project:view_external", "projects", "View all External Space projects without explicit membership"),
     ("project:assign_members", "projects", "Assign teams and users down the hierarchy to projects"),
-    ("taxonomy:manage", "projects", "Create, edit, and archive per-project modules and categories"),
+    ("taxonomy:manage", "projects", "Create, edit, and delete per-project modules and categories"),
     ("status:manage", "projects", "Create and configure dynamic workflow statuses and auto-close rules"),
     ("ticket:create_client", "tickets", "Raise tickets/feedback from customer perspective"),
     ("ticket:create_internal", "tickets", "Raise internal or technical tickets"),

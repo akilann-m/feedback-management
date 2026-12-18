@@ -3,7 +3,7 @@ import uuid
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -213,6 +213,32 @@ async def update_project(
         project_id=proj.id,
         what_changed=f"Updated project '{proj.name}' settings/health summary",
     )
+    await db.commit()
+    return {"status": "success"}
+
+
+@router.delete("/projects/{project_id}")
+async def delete_project(
+    project_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = await get_project_or_404(db, project_id)
+    await check_project_permission(db, user, proj, "project:configure")
+
+    pname = proj.name
+    pcode = proj.code
+    # Remove project tickets first so WorkflowStatus FK RESTRICT does not block project-scoped statuses
+    await db.execute(delete(Ticket).where(Ticket.project_id == proj.id))
+    await record_audit(
+        db,
+        actor=user,
+        action="project.deleted",
+        entity_type="project",
+        entity_id=str(proj.id),
+        what_changed=f"Deleted project '{pname}' ({pcode})",
+    )
+    await db.delete(proj)
     await db.commit()
     return {"status": "success"}
 

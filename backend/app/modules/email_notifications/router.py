@@ -145,6 +145,41 @@ async def upsert_project_email_route(
     return {"status": "success", "id": str(rule_id)}
 
 
+@router.delete("/projects/{project_id}/email-routes/{rule_id}")
+async def delete_project_email_route(
+    project_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = (await db.execute(select(Project).where(Project.id == project_id))).scalar_one_or_none()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    await check_project_permission(db, user, proj, "email_route:manage")
+
+    rule = (
+        await db.execute(
+            select(EmailRoutingRule).where(EmailRoutingRule.id == rule_id, EmailRoutingRule.project_id == proj.id)
+        )
+    ).scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=404, detail="Email route not found")
+
+    leader = rule.leader_name
+    await db.delete(rule)
+    await record_audit(
+        db,
+        actor=user,
+        action="email_route.deleted",
+        entity_type="email_routing_rule",
+        entity_id=str(rule_id),
+        project_id=proj.id,
+        what_changed=f"Deleted email route for leader '{leader}'",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/notifications/provider")
 async def get_provider_status(_: User = Depends(get_current_user)):
     return {"status": "success", "provider": email_dispatcher.get_provider_details()}
@@ -203,6 +238,30 @@ async def upsert_source_mailbox(
         entity_type="source_mailbox",
         entity_id=addr,
         what_changed=f"Configured source mailbox {addr} ({payload.provider})",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
+@router.delete("/notifications/mailboxes/{mailbox_id}")
+async def delete_source_mailbox(
+    mailbox_id: uuid.UUID,
+    actor: User = Depends(require_permission("email_route:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    mb = (await db.execute(select(SourceMailbox).where(SourceMailbox.id == mailbox_id))).scalar_one_or_none()
+    if not mb:
+        raise HTTPException(status_code=404, detail="Source mailbox not found")
+
+    addr = mb.mailbox_address
+    await db.delete(mb)
+    await record_audit(
+        db,
+        actor=actor,
+        action="mailbox.deleted",
+        entity_type="source_mailbox",
+        entity_id=str(mailbox_id),
+        what_changed=f"Deleted source mailbox {addr}",
     )
     await db.commit()
     return {"status": "success"}

@@ -146,6 +146,40 @@ async def update_project_module(
     return {"status": "success"}
 
 
+@router.delete("/projects/{project_id}/modules/{module_id}")
+async def delete_project_module(
+    project_id: uuid.UUID,
+    module_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = await get_project_or_404(db, project_id)
+    await check_project_permission(db, user, proj, "taxonomy:manage")
+
+    mod = (
+        await db.execute(
+            select(ProjectModule).where(ProjectModule.id == module_id, ProjectModule.project_id == proj.id)
+        )
+    ).scalar_one_or_none()
+    if not mod:
+        raise HTTPException(status_code=404, detail="Module not found")
+
+    mname = mod.name
+    await db.delete(mod)
+    await record_audit(
+        db,
+        actor=user,
+        action="module.deleted",
+        entity_type="project_module",
+        entity_id=str(module_id),
+        project_id=proj.id,
+        module_name=mname,
+        what_changed=f"Deleted module '{mname}' from '{proj.name}'",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/projects/{project_id}/categories")
 async def list_project_categories(
     project_id: uuid.UUID,
@@ -257,5 +291,38 @@ async def update_project_category(
     if payload.status is not None:
         cat.status = payload.status
 
+    await db.commit()
+    return {"status": "success"}
+
+
+@router.delete("/projects/{project_id}/categories/{category_id}")
+async def delete_project_category(
+    project_id: uuid.UUID,
+    category_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    proj = await get_project_or_404(db, project_id)
+    await check_project_permission(db, user, proj, "taxonomy:manage")
+
+    cat = (
+        await db.execute(
+            select(ProjectCategory).where(ProjectCategory.id == category_id, ProjectCategory.project_id == proj.id)
+        )
+    ).scalar_one_or_none()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+
+    cname = cat.name
+    await db.delete(cat)
+    await record_audit(
+        db,
+        actor=user,
+        action="category.deleted",
+        entity_type="project_category",
+        entity_id=str(category_id),
+        project_id=proj.id,
+        what_changed=f"Deleted category '{cname}' from '{proj.name}'",
+    )
     await db.commit()
     return {"status": "success"}

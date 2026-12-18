@@ -3,12 +3,12 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, require_permission
 from app.db.session import get_db
-from app.models import User, WorkflowStatus
+from app.models import Ticket, User, WorkflowStatus
 from app.services.audit_service import record_audit
 
 from .schemas import StatusCreate, StatusUpdate
@@ -83,3 +83,38 @@ async def update_workflow_status(
     )
     await db.commit()
     return {"status": "success", "workflow_status": serialize_status(ws)}
+
+
+@router.delete("/statuses/{status_id}")
+async def delete_workflow_status(
+    status_id: uuid.UUID,
+    actor: User = Depends(require_permission("status:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    ws = (await db.execute(select(WorkflowStatus).where(WorkflowStatus.id == status_id))).scalar_one_or_none()
+    if not ws:
+        raise HTTPException(status_code=404, detail="Workflow status not found")
+
+    in_use_count = (
+        await db.execute(select(func.count(Ticket.id)).where(Ticket.status_id == status_id))
+    ).scalar_one()
+    if in_use_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete status '{ws.name}' while {in_use_count} ticket(s) use it",
+        )
+
+    sname = ws.name
+    spid = ws.project_id
+    await db.delete(ws)
+    await record_audit(
+        db,
+        actor=actor,
+        action="status.deleted",
+        entity_type="workflow_status",
+        entity_id=str(status_id),
+        project_id=spid,
+        what_changed=f"Deleted workflow status '{sname}'",
+    )
+    await db.commit()
+    return {"status": "success"}
