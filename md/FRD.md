@@ -16,9 +16,9 @@
 | Req ID | Feature | Functional Specification |
 | :--- | :--- | :--- |
 | **FR-2.1** | Granular Permission Matrix | System maintains `30` permission keys across roles, users, projects, space visibility (`project:view_all`, `project:view_internal`, `project:view_external`), tickets, comms, audit, and analytics (`GET /rbac/permissions`). |
-| **FR-2.2** | Dynamic Roles & Direct User Grants | Super Admin creates/updates roles (`POST/PATCH /rbac/roles`) binding custom `name`, `slug`, `dashboard_archetype`, `ticket_form_mode`, `hierarchy_rank`, and permission subset — and can grant per-user `granted_permissions` overrides (`PATCH /rbac/users/{id}`) via **People & Teams -> Access**. |
-| **FR-2.3** | Hierarchy Authority | User creation, updates, approvals, and project assignment enforce `assert_hierarchy_authority`, preventing lower-ranked users from managing peers/superiors. |
-| **FR-2.4** | Teams & Rosters | Admins create multi-discipline teams (`developer`, `business_support`, `admin`, `qa`, `mixed`) and update team leads and members (`POST /rbac/teams`, `PUT /rbac/teams/{id}/members`). |
+| **FR-2.2** | Dynamic Roles & Direct User Grants | Super Admin creates/updates/deletes custom roles (`POST/PATCH/DELETE /rbac/roles`) binding custom `name`, `slug`, `dashboard_archetype`, `ticket_form_mode`, `hierarchy_rank`, and permission subset — and can grant per-user `granted_permissions` overrides or delete users (`DELETE /rbac/users/{id}`) via **People & Teams**. |
+| **FR-2.3** | Hierarchy Authority | User creation, updates, deletions, approvals, and project assignment enforce `assert_hierarchy_authority`, preventing lower-ranked users from managing peers/superiors. |
+| **FR-2.4** | Teams & Rosters | Admins create, update, and delete teams (`POST /rbac/teams`, `PUT /rbac/teams/{id}/members`, `DELETE /rbac/teams/{id}`). |
 
 ---
 
@@ -26,9 +26,9 @@
 
 | Req ID | Feature | Functional Specification |
 | :--- | :--- | :--- |
-| **FR-3.1** | Internal & External Spaces | Projects declare `space_type` (`internal` or `external`), optional `client_org_name`, `code`, `status`, and `health_summary` (`POST/PATCH /projects`). Space visibility is enforced dynamically (`project:view_internal`, `project:view_external`, `project:view_all`) and hidden from Client UI. |
-| **FR-3.2** | Scoped Project Assignments | Projects attach teams (`POST /projects/{id}/teams`) and individual users with optional `project_role_id` override (`POST /projects/{id}/members`). Clients are rejected (`400`) on internal projects. |
-| **FR-3.3** | Exclusive Modules & Categories | Each project maintains isolated `project_modules` and `project_categories` with `visibility` (`all` or `internal_only`), default team/assignee, default severity, and `active`/`archived` status. |
+| **FR-3.1** | Internal & External Spaces | Projects declare `space_type` (`internal` or `external`), optional `client_org_name`, `code`, `status`, and `health_summary` (`POST/PATCH/DELETE /projects`). Space visibility is enforced dynamically (`project:view_internal`, `project:view_external`, `project:view_all`) and hidden from Client UI. |
+| **FR-3.2** | Scoped Project Assignments | Projects add/remove teams (`POST /projects/{id}/teams`, `DELETE /projects/{id}/teams/{team_id}`) and individual users with optional `project_role_id` override (`POST/DELETE /projects/{id}/members`). Clients are rejected (`400`) on internal projects. |
+| **FR-3.3** | Exclusive Modules & Categories | Each project maintains isolated `project_modules` and `project_categories` with full create/edit/delete CRUD (`DELETE /projects/{id}/modules/{mid}`, `DELETE /projects/{id}/categories/{cid}`), `visibility` (`all` or `internal_only`), default team/assignee, and default severity. |
 | **FR-3.4** | Dynamic Ticket Form Schema | `GET /projects/{id}/ticket-schema` returns only the project's active modules, categories, valid workflow statuses, assignable staff/teams, and role-appropriate `form_mode`, filtering out `internal_only` items for clients. |
 
 ---
@@ -39,8 +39,8 @@
 | :--- | :--- | :--- |
 | **FR-4.1** | Multi-Perspective Ticket Creation & Sorting | `POST /tickets` creates sequential tickets starting at `serial_no = 1` per project (`<CODE>-<TOKEN>`), capturing `source`, `raised_by_perspective`, and `is_client_visible` (forced `true` for clients). `GET /tickets` supports server-side `sort_by` and `sort_dir` (`asc`/`desc`). |
 | **FR-4.2** | Triage, Translation & Bulk Actions | `PATCH /tickets/{id}` and `POST /tickets/bulk-update` allow staff to update `bs_translated_brief`, `remarks`, `client_status_note`, `action_owner_id`, `assigned_team_id`, `deadline_date`, `is_blocked`, and `blocker_reason`. |
-| **FR-4.3** | Deterministic Status Enforcement | Custom `workflow_statuses` enforce `requires_deadline` and `requires_remarks` before saving transitions, and project client views substitute `client_label` and `client_status_note`. |
-| **FR-4.4** | Scoped Comment Threads | `POST /tickets/{id}/comments` supports `client_public`, `bs_internal`, and `dev_internal` visibilities; client endpoints strip non-public comments. |
+| **FR-4.3** | Deterministic Status Enforcement | Custom `workflow_statuses` (`POST/PATCH/DELETE /statuses`) enforce `requires_deadline` and `requires_remarks` before saving transitions, guard against deleting statuses referenced by tickets, and substitute `client_label` and `client_status_note` for clients. |
+| **FR-4.4** | Scoped Comment Threads | `POST/DELETE /tickets/{id}/comments` supports `client_public`, `bs_internal`, and `dev_internal` visibilities; client endpoints strip non-public comments. |
 | **FR-4.5** | Background Auto-Close Cron | ARQ worker periodically evaluates `auto_close_hours` (e.g., `Released -> Closed @ 72h`), transitions matching tickets, writes an `ARQ Automation` audit record, and dispatches status emails. |
 
 ---
@@ -51,7 +51,7 @@
 | :--- | :--- | :--- |
 | **FR-5.1** | Business Support Dashboard | `GET /dashboards/business-support` aggregates internal vs. external project counts, per-project open/blocked/closed stats, and developer/BS staff availability & active ticket counts. |
 | **FR-5.2** | Survey Charts & Excel Export | `GET /tickets/survey-charts` drives Recharts module/status/severity breakdowns; `GET /tickets/export.xlsx` generates styled OpenPyXL workbooks honoring filters and client-safe columns. |
-| **FR-5.3** | Project Meeting Notes | Staff create structured meeting minutes (`POST /projects/{id}/meeting-notes`) linked to affected ticket IDs via `meeting_note_tickets`. |
+| **FR-5.3** | Project Meeting Notes | Staff create and delete structured meeting minutes (`POST/DELETE /projects/{id}/meeting-notes`) linked to affected ticket IDs via `meeting_note_tickets`. |
 
 ---
 
@@ -59,7 +59,7 @@
 
 | Req ID | Feature | Functional Specification |
 | :--- | :--- | :--- |
-| **FR-6.1** | Module Email Routing & Logs | Per-project `email_routes` store module `leader_name`, `to_emails`, `cc_emails`, and trigger toggles; all sends log to `email_delivery_logs` with manual retry (`POST /notifications/email-logs/{id}/retry`). |
+| **FR-6.1** | Module Email Routing & Logs | Per-project `email_routes` (`PUT/DELETE /projects/{id}/email-routes`) store module `leader_name`, `to_emails`, `cc_emails`, and trigger toggles; source mailboxes support create/delete (`POST/DELETE /notifications/mailboxes`); all sends log to `email_delivery_logs` with manual retry (`POST /notifications/email-logs/{id}/retry`). |
 | **FR-6.2** | Inbound Email Webhook | `POST /webhooks/email/inbound` deduplicates payloads in Redis (`60s`), resolves project/thread, strips quoted email history, and creates tickets/comments. |
 | **FR-6.3** | Evidence Vault | `POST /evidence/upload` validates file MIME/size (`50 MB` max), runs optional ClamAV scan, stores binaries in private storage, and serves files via HMAC-signed URLs (`GET /evidence/{id}/download-url`). |
 | **FR-6.4** | Audit Trail & Soft-Delete Recovery | `GET /audit-logs` supports ID tracing (`e.g. 1, 2`), action/module/date filtering, CSV export (`/audit-logs/export.csv`), integrity check (`/audit-logs/verify`), and ticket restore (`POST /audit-logs/recover/{ticket_id}`). |

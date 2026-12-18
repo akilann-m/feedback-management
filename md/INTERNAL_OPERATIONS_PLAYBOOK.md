@@ -25,7 +25,7 @@ Business Support acts as the operational bridge between external client SPOCs an
 
 4. **Survey Charts, Meeting Notes & Excel Export**:
    - Toggle **Survey Charts** on **Tickets** to inspect live module, severity, and status distributions across current filters.
-   - Click **Meeting Notes** to record weekly sync summaries and automatically link checked ticket rows.
+   - Click **Meeting Notes** to record weekly sync summaries (automatically linking checked ticket rows) or delete obsolete meeting notes.
    - Export filtered views cleanly to `.xlsx` via **Export Excel**.
 
 ---

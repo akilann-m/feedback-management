@@ -64,7 +64,7 @@ sequenceDiagram
 | **Client** | Assigned `external` projects only | `visibility = all` only | `client_public` only | Simplified Client Portal form; `internal`/`external` space badges & prefixes are hidden |
 | **Developer** | Assigned projects + any role/user-granted spaces (`project:view_internal` / `project:view_external` / `project:view_all`) | `all` + `internal_only` | `client_public` + `dev_internal` | Technical creation + dev status & blocker controls; sees space tags |
 | **Business Support** | All `internal` + `external` projects | `all` + `internal_only` | All visibilities | Full translation brief, action owner, team & deadline |
-| **Admin / Super Admin** | All `internal` + `external` projects | Full configuration + archive | All visibilities + recovery | Full governance, user direct grants (`Access`), and audit visibility |
+| **Admin / Super Admin** | All `internal` + `external` projects | Full configuration + delete CRUD | All visibilities + recovery | Full governance, user direct grants (`Access`), and audit visibility |
 
 ### Ticket Listing & Sorting
 - Ticket sequence numbers (`serial_no`) start cleanly at `1` per project and increment deterministically.

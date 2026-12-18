@@ -14,19 +14,20 @@ Opsdesk enforces a strict boundary between two project spaces:
 
 ## 2. Creating & Configuring Projects (**Projects** `/admin`)
 
-1. Click **+ New Project** to create an Internal or External project with a unique `code` (e.g., `CAG`, `DSA`), `name`, and optional `client_org_name`.
+1. Click **+ New Project** to create an Internal or External project with a unique `code` (e.g., `CAG`, `DSA`), `name`, and optional `client_org_name` — or click the **Trash / Delete** button on any project card (`DELETE /projects/{id}`) to remove a project permanently.
 2. Click **Manage** on any project card (`ProjectManageModal`) to configure:
-   - **Modules & Categories**: Add project-exclusive modules and categories with custom `visibility` (`all` vs. `internal_only`), default team/assignee, and default severity. Archive obsolete items without breaking historical tickets.
-   - **People & Teams**: Attach Dev/BS teams and individual users. Assign per-project role overrides (`project_role_id`) when someone acts as a Lead on one project and a contributor on another.
-   - **Email Alerts (`email_routing_rules`)**: Bind module-specific `Leader`, `To`, and `CC` email lists and toggle notifications for new feedback, status changes, and assignments.
+   - **Modules & Categories**: Add or delete project-exclusive modules and categories with custom `visibility` (`all` vs. `internal_only`), default team/assignee, and default severity (deleting a module/category keeps historical tickets intact by clearing only the reference).
+   - **People & Teams**: Add or remove Dev/BS teams and individual users directly with live modal updates. Assign per-project role overrides (`project_role_id`) when someone acts as a Lead on one project and a contributor on another.
+   - **Email Alerts (`email_routing_rules`)**: Add, update, or delete module-specific `Leader`, `To`, and `CC` email alert rules.
 
 ---
 
 ## 3. Dynamic RBAC, Hierarchy & Direct Access Overrides (**People & Teams** & **Settings**)
 
-### Approving Registrations & Managing Users (`/people`)
+### Approving Registrations, Users & Teams (`/people`)
 - New self-registered **Developers** and **Business Support** users enter a **Pending Staff Registrations** queue (`is_active = false`). Review and click **Approve & Activate** before they can sign in.
-- Create users with both **Work Email** and an optional **User ID** (`username`) so staff or clients can log in with either identifier.
+- Create users with both **Work Email** and an optional **User ID** (`username`), update access overrides, deactivate/activate, or **Delete** non-Super-Admin accounts (`DELETE /rbac/users/{id}`).
+- Create or **Delete** multi-discipline teams (`DELETE /rbac/teams/{id}`) under the **Teams** tab.
 - Set `seniority` (`lead`, `senior`, `junior`, `na`) and `reports_to` chains.
 
 ### Hierarchy Rank Guardrail (`1–100`)
@@ -45,8 +46,9 @@ Super Admins control visibility at **two levels**:
 
 ## 4. Workflow Statuses, Mailboxes & Audit Recovery (**Settings** `/settings`)
 
-- **Workflow Statuses**: Define status names, simplified `client_label` mappings, `is_closed`, `is_aging`, `requires_remarks`, `requires_deadline`, and `auto_close_hours` (e.g., `Released -> Closed` after `72h` via the ARQ worker).
-- **Source Mailboxes**: Register inbound Gmail OAuth, Microsoft 365, or webhook mailboxes.
+- **Workflow Statuses**: Create or delete workflow statuses (`DELETE /statuses/{id}` blocks deletion if active tickets reference it), configuring `client_label` mappings, `is_closed`, `is_aging`, `requires_remarks`, `requires_deadline`, and `auto_close_hours` (e.g., `Released -> Closed` after `72h` via the ARQ worker).
+- **Roles & Permissions**: Create, edit, or delete custom roles (`DELETE /rbac/roles/{id}` protects system preset roles and in-use roles).
+- **Source Mailboxes**: Add or delete inbound Gmail OAuth, Microsoft 365, or webhook mailboxes (`DELETE /notifications/mailboxes/{id}`).
 - **Audit & Email Logs**:
   - Inspect recent audit events with tamper-evident `chain_hash` integrity checks (`/audit-logs/verify`), trace selected ticket serial numbers, export CSV reports, and **Recover** soft-deleted tickets with one click.
   - Monitor outbound/inbound email delivery statuses and retry failed notifications.

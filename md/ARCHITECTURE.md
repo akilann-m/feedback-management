@@ -133,7 +133,7 @@ frontend/src/
 │   └── tickets.ts           # Severity, TicketRow
 ├── lib/
 │   ├── api.ts               # Re-export barrel preserving backwards compatibility across imports
-│   └── motion.ts            # Reusable GSAP hooks (useModalEntrance, useSlideReveal, useStaggerEntrance)
+│   └── motion.ts            # Reusable GSAP fluid motion hooks (stagger, modal spring, tab transitions, sidebar & row waterfall)
 ├── context/
 │   └── AuthContext.tsx      # Session state, hasPermission(key), refreshUser()
 ├── components/              # Cross-page layout & drawers
