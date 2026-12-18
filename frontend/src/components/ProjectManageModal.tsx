@@ -212,9 +212,11 @@ export const ProjectManageModal: React.FC<ProjectManageModalProps> = ({ project,
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
               <span className="font-mono" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>{project.code}</span>
-              <span className={`badge ${project.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
-                {project.space_type.toUpperCase()}
-              </span>
+              {project.space_type && (
+                <span className={`badge ${project.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
+                  {project.space_type.toUpperCase()}
+                </span>
+              )}
             </div>
             <h2 style={{ fontSize: '18px', fontWeight: 700 }}>{project.name} — Project Setup</h2>
           </div>

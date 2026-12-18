@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Layers, Plus, ShieldCheck } from 'lucide-react';
+import { Layers, Plus } from 'lucide-react';
 import { apiFetch, ProjectItem, TicketRow } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance } from '../lib/motion';
@@ -29,10 +29,7 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
   return (
     <div ref={ref} className="page-canvas">
       <div className="dev-anim" style={{ marginBottom: '20px' }}>
-        <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Developer Workspace — {user?.name}</h1>
-        <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>
-          Assigned Internal & External projects across your teams ({user?.teams.map((t) => t.name).join(', ') || 'Direct'}).
-        </p>
+        <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Workspace</h1>
       </div>
 
       <h2 className="dev-anim" style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: '10px' }}>
@@ -48,9 +45,11 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
             <div key={p.id} className="ops-card dev-anim" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
-                <span className={`badge ${p.space_type === 'internal' ? 'badge-medium' : 'badge-progress'}`}>
-                  {p.space_type.toUpperCase()}
-                </span>
+                {p.space_type && (
+                  <span className={`badge ${p.space_type === 'internal' ? 'badge-medium' : 'badge-progress'}`}>
+                    {p.space_type.toUpperCase()}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: '16px', fontWeight: 700 }}>{p.name}</div>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.description || 'Active project workspace'}</div>
@@ -132,21 +131,13 @@ export const ClientPortalPage: React.FC<{
 
   return (
     <div ref={ref} className="page-canvas">
-      <div className="cli-anim" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Welcome back, {user?.name}</h1>
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>
-            Track status across your assigned external projects and raise observations using project-specific modules.
-          </p>
-        </div>
-        <div className="badge badge-resolved" style={{ padding: '6px 12px' }}>
-          <ShieldCheck size={14} /> Strictly Isolated External Workspace
-        </div>
+      <div className="cli-anim" style={{ marginBottom: '20px' }}>
+        <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Dashboard</h1>
       </div>
 
       {projects.length === 0 ? (
         <div className="ops-card cli-anim" style={{ marginBottom: '24px', color: 'var(--text-subtle)', fontSize: '13px' }}>
-          No external projects are assigned to your account yet. Once an Admin or Business Support assigns you to an external project, you can submit feedback and track status here.
+          No projects are assigned to your account yet.
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '16px', marginBottom: '24px' }}>
@@ -160,12 +151,11 @@ export const ClientPortalPage: React.FC<{
                 <span className={`badge ${p.status === 'at_risk' ? 'badge-high' : 'badge-resolved'}`}>{p.status.replace('_', ' ')}</span>
               </div>
 
-              <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
-                <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-subtle)', marginBottom: '3px' }}>
-                  BUSINESS SUPPORT PROJECT STATUS
+              {p.health_summary && p.health_summary !== 'Project initialized and ready for triage.' && (
+                <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-card-subtle)', fontSize: '12.5px' }}>
+                  {p.health_summary}
                 </div>
-                {p.health_summary || 'Active delivery tracking'}
-              </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
                 <span>Open: <strong>{p.stats.open}</strong> · Resolved/Closed: <strong>{p.stats.closed}</strong></span>

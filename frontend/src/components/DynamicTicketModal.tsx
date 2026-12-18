@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, Plus, Paperclip, Mic, Square } from 'lucide-react';
 import { apiFetch, ProjectItem, Severity } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import { useModalEntrance, useSlideReveal } from '../lib/motion';
 
 interface TicketSchemaResponse {
@@ -31,6 +32,8 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   onClose,
   onCreated,
 }) => {
+  const { user } = useAuth();
+  const isClient = user?.role.dashboard_archetype === 'client';
   const modalRef = useModalEntrance();
   const queryClient = useQueryClient();
 
@@ -231,7 +234,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.space_type.toUpperCase()}] {p.name} ({p.code})
+                  {!isClient && p.space_type ? `[${p.space_type.toUpperCase()}] ` : ''}{p.name} ({p.code})
                 </option>
               ))}
             </select>

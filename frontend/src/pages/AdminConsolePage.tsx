@@ -52,10 +52,7 @@ export const AdminConsolePage: React.FC = () => {
     <div ref={animRef} className="page-canvas">
       <div className="adm-anim" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Projects & Spaces</h1>
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>
-            Manage Internal and External projects. Click <strong>Manage</strong> on any project to configure its exclusive modules, categories, people, and email alerts.
-          </p>
+          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Projects</h1>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -93,9 +90,11 @@ export const AdminConsolePage: React.FC = () => {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px' }}>
                     <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
-                    <span className={`badge ${p.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
-                      {p.space_type.toUpperCase()}
-                    </span>
+                    {p.space_type && (
+                      <span className={`badge ${p.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
+                        {p.space_type.toUpperCase()}
+                      </span>
+                    )}
                   </div>
                   <h2 style={{ fontSize: '17px', fontWeight: 700 }}>{p.name}</h2>
                   {p.client_org_name && <div style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{p.client_org_name}</div>}

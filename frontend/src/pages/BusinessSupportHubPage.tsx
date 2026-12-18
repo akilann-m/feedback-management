@@ -54,10 +54,7 @@ export const BusinessSupportHubPage: React.FC = () => {
     <div ref={animRef} className="page-canvas">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Business Support Visibility Hub</h1>
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>
-            Track all projects and dev teams in real time, translate client requirements, and publish client-ready health summaries.
-          </p>
+          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Project Pulse</h1>
         </div>
 
         <div style={{ display: 'flex', gap: '6px' }}>

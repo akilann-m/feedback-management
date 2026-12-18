@@ -62,7 +62,8 @@ class UserUpdate(BaseModel):
     reports_to_id: Optional[uuid.UUID] = None
     shift: Optional[str] = None
     availability: Optional[str] = None
-    backup_assignee_id: Optional[uuid.UUID] = None
+    backup_assignee_id: Optional[str] = None
+    granted_permissions: Optional[List[str]] = None
     is_active: Optional[bool] = None
 
 
@@ -243,6 +244,7 @@ async def list_users(
                 "backup_assignee_name": user_name_map.get(u.backup_assignee_id) if u.backup_assignee_id else None,
                 "active_tickets": counts.get(u.id, 0),
                 "is_active": u.is_active,
+                "granted_permissions": list((u.preferences or {}).get("granted_permissions") or []),
                 "role": {
                     "id": str(u.role.id),
                     "slug": u.role.slug,
@@ -348,7 +350,17 @@ async def update_user(
     if payload.availability is not None:
         target.availability = payload.availability
     if payload.backup_assignee_id is not None:
-        target.backup_assignee_id = payload.backup_assignee_id
+        if payload.backup_assignee_id == "":
+            target.backup_assignee_id = None
+        else:
+            target.backup_assignee_id = uuid.UUID(payload.backup_assignee_id)
+    if payload.granted_permissions is not None:
+        valid_perms = (
+            await db.execute(select(Permission.key).where(Permission.key.in_(payload.granted_permissions)))
+        ).scalars().all()
+        prefs = dict(target.preferences or {})
+        prefs["granted_permissions"] = sorted(list(set(valid_perms)))
+        target.preferences = prefs
     if payload.is_active is not None:
         target.is_active = payload.is_active
 

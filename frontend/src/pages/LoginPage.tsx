@@ -146,7 +146,7 @@ export const LoginPage: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '-0.02em' }}>Opsdesk</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Dynamic Multi-Space Ticketing</div>
+              <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Feedback & Issue Management</div>
             </div>
           </div>
           <button onClick={toggleTheme} className="btn-secondary" type="button" style={{ padding: '6px 10px' }}>
@@ -232,7 +232,7 @@ export const LoginPage: React.FC = () => {
               <>
                 <h1 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '4px' }}>Sign in to your workspace</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--text-subtle)', marginBottom: '18px' }}>
-                  Automatically routes to your Admin, Business Support, Developer, or Client dashboard.
+                  Enter your User ID or email address and password.
                 </p>
 
                 <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -294,7 +294,7 @@ export const LoginPage: React.FC = () => {
 
         <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: 'var(--text-subtle)' }}>
           <ShieldCheck size={14} color="var(--primary)" />
-          <span>100% manual bug tracking · Project-scoped access · ClamAV guarded</span>
+          <span>Role-scoped workspace access</span>
         </div>
       </div>
     </div>

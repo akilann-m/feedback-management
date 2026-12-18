@@ -40,13 +40,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
     },
     {
       to: '/dev',
-      label: 'Developer Workspace',
+      label: 'Workspace',
       icon: Layers,
       show: archetype === 'developer',
     },
     {
       to: '/client',
-      label: 'Client Portal',
+      label: 'Dashboard',
       icon: Users,
       show: archetype === 'client',
     },
@@ -251,11 +251,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       <div className="main-wrapper">
         <header className="topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span className="badge badge-progress" style={{ textTransform: 'capitalize' }}>
-              {archetype.replace('_', ' ')} Portal
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>
-              100% Manual Tracking · Dynamic Project Scoping
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)' }}>
+              {user.role.name}
             </span>
           </div>
 
