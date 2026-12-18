@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, ShieldCheck, Layers, Sun, Moon, UserCheck, UserPlus } from 'lucide-react';
+import { LogIn, ShieldCheck, Sun, Moon, UserCheck, UserPlus } from 'lucide-react';
 import { apiFetch, Archetype, UserProfile } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance } from '../lib/motion';
+import pravartakLogo from '../assets/pravartak-logo.png';
+import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 export const defaultRouteForArchetype = (archetype: Archetype): string => {
   switch (archetype) {
@@ -128,23 +130,14 @@ export const LoginPage: React.FC = () => {
       }}
     >
       <div className="ops-card login-anim" style={{ width: '100%', maxWidth: '470px', padding: '32px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '10px',
-                backgroundColor: 'var(--primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#FCF9F4',
-              }}
-            >
-              <Layers size={19} />
-            </div>
-            <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <img
+              src={theme === 'dark' ? pravartakLogoLight : pravartakLogo}
+              alt="IITM Pravartak"
+              style={{ height: '42px', width: 'auto', display: 'block', objectFit: 'contain' }}
+            />
+            <div style={{ borderLeft: '1px solid var(--border-subtle)', paddingLeft: '14px' }}>
               <div style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '-0.02em' }}>Opsdesk</div>
               <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Feedback & Issue Management</div>
             </div>

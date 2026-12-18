@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -81,41 +82,41 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       <aside className="sidebar">
         <div
           style={{
-            padding: '18px 18px',
+            padding: '18px 18px 14px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            flexDirection: 'column',
+            gap: '12px',
             borderBottom: '1px solid var(--border-sidebar)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-            <div
+          <img
+            src={pravartakLogoLight}
+            alt="IITM Pravartak"
+            style={{
+              width: '100%',
+              maxWidth: '188px',
+              height: 'auto',
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-on-dark)' }}>
+              Opsdesk
+            </span>
+            <span
               style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '7px',
-                backgroundColor: 'var(--primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: '10.5px',
+                fontFamily: 'JetBrains Mono, monospace',
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#DFC3A5',
+                padding: '2px 7px',
+                borderRadius: '4px',
               }}
             >
-              <Layers size={15} color="#fff" />
-            </div>
-            <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-on-dark)' }}>Opsdesk</span>
+              v3.0
+            </span>
           </div>
-          <span
-            style={{
-              fontSize: '10.5px',
-              fontFamily: 'JetBrains Mono, monospace',
-              backgroundColor: 'rgba(255,255,255,0.08)',
-              color: '#94a3b8',
-              padding: '2px 6px',
-              borderRadius: '4px',
-            }}
-          >
-            v3.0
-          </span>
         </div>
 
         <nav style={{ flex: 1, padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
