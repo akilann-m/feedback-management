@@ -14,7 +14,7 @@ class Ticket(Base):
     __tablename__ = "tickets"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    serial_no: Mapped[int] = mapped_column(Integer, Identity(start=100), unique=True, nullable=False)
+    serial_no: Mapped[int] = mapped_column(Integer, Identity(start=1), unique=True, nullable=False)
     ticket_number: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
     ticket_token: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
 

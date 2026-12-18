@@ -239,7 +239,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_email_routing_rules_project_id'), 'email_routing_rules', ['project_id'], unique=False)
     op.create_table('tickets',
     sa.Column('id', sa.UUID(), nullable=False),
-    sa.Column('serial_no', sa.Integer(), sa.Identity(always=False, start=100), nullable=False),
+    sa.Column('serial_no', sa.Integer(), sa.Identity(always=False, start=1), nullable=False),
     sa.Column('ticket_number', sa.String(length=32), nullable=False),
     sa.Column('ticket_token', sa.String(length=32), nullable=False),
     sa.Column('project_id', sa.UUID(), nullable=False),
