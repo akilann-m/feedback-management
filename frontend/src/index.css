@@ -139,6 +139,60 @@ input:focus, textarea:focus, select:focus {
   border-color: var(--border-focus);
 }
 
+.ops-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 7px;
+  letter-spacing: 0.01em;
+}
+
+.ops-input,
+.ops-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  background-color: var(--bg-input);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 10px;
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(43, 31, 23, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.ops-input:hover:not(:disabled),
+.ops-select:hover:not(:disabled) {
+  border-color: var(--text-subtle);
+}
+
+.ops-input:focus,
+.ops-select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(139, 90, 43, 0.16);
+}
+
+[data-theme="dark"] .ops-input:focus,
+[data-theme="dark"] .ops-select:focus {
+  box-shadow: 0 0 0 3px rgba(184, 134, 85, 0.24);
+}
+
+.ops-input::placeholder {
+  color: var(--text-subtle);
+  opacity: 0.78;
+}
+
+.ops-input:disabled,
+.ops-select:disabled {
+  background-color: var(--bg-card-subtle);
+  color: var(--text-muted);
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
 code, .font-mono {
   font-family: 'JetBrains Mono', monospace;
 }
