@@ -14,6 +14,7 @@ export interface RoleSummary {
 export interface UserProfile {
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   initials: string;
   seniority: string;
@@ -128,6 +129,7 @@ export interface TicketRow {
   deadline_date?: string | null;
   raised_by_name: string;
   assigned_team_id?: string | null;
+  custom_fields?: Record<string, unknown>;
   action_owner: { id: string; name: string; initials: string; email: string } | null;
   routing_preview?: { leader: string; to_emails: string[]; cc_emails: string[] } | null;
   attachments: Array<{

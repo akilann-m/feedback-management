@@ -51,6 +51,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   const [deadlineDate, setDeadlineDate] = useState('');
   const [assignedTeamId, setAssignedTeamId] = useState('');
   const [actionOwnerId, setActionOwnerId] = useState('');
+  const [affectedOffice, setAffectedOffice] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [recording, setRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
@@ -73,15 +74,49 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
 
   useEffect(() => {
     if (schema) {
-      setModuleId(schema.modules[0]?.id || '');
-      setCategoryId(schema.categories[0]?.id || '');
-      if (schema.categories[0]?.default_severity) {
-        setSeverity(schema.categories[0].default_severity);
+      const initMod = schema.modules[0];
+      const initCat = schema.categories[0];
+      setModuleId(initMod?.id || '');
+      setCategoryId(initCat?.id || '');
+      if (initCat?.default_severity) {
+        setSeverity(initCat.default_severity);
       }
+      setIsClientVisible(
+        !(initMod?.visibility === 'internal_only' || initCat?.visibility === 'internal_only')
+      );
+      setAffectedOffice('');
       setAssignedTeamId('');
       setActionOwnerId('');
     }
   }, [schema?.project.id]);
+
+  const selectedModule = schema?.modules.find((m) => m.id === moduleId);
+  const selectedCategory = schema?.categories.find((c) => c.id === categoryId);
+  const isSubsiteModule = /^subsites\b/i.test(selectedModule?.name || '');
+  const forcesInternalOnly =
+    selectedModule?.visibility === 'internal_only' || selectedCategory?.visibility === 'internal_only';
+
+  const handleModuleChange = (nextModId: string) => {
+    setModuleId(nextModId);
+    const nextMod = schema?.modules.find((m) => m.id === nextModId);
+    const shouldHideFromClient =
+      nextMod?.visibility === 'internal_only' || selectedCategory?.visibility === 'internal_only';
+    setIsClientVisible(!shouldHideFromClient);
+    if (!/^subsites\b/i.test(nextMod?.name || '')) {
+      setAffectedOffice('');
+    }
+  };
+
+  const handleCategoryChange = (nextCatId: string) => {
+    setCategoryId(nextCatId);
+    const nextCat = schema?.categories.find((c) => c.id === nextCatId);
+    if (nextCat?.default_severity) {
+      setSeverity(nextCat.default_severity);
+    }
+    const shouldHideFromClient =
+      selectedModule?.visibility === 'internal_only' || nextCat?.visibility === 'internal_only';
+    setIsClientVisible(!shouldHideFromClient);
+  };
 
   const toggleVoiceNote = async () => {
     if (recording && mediaRecorder) {
@@ -130,6 +165,10 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
           deadline_date: deadlineDate || null,
           assigned_team_id: assignedTeamId || null,
           action_owner_id: actionOwnerId || null,
+          custom_fields:
+            isSubsiteModule && affectedOffice.trim()
+              ? { affected_office_or_url: affectedOffice.trim() }
+              : {},
         }),
       });
 
@@ -207,7 +246,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
                   </label>
                   <select
                     value={moduleId}
-                    onChange={(e) => setModuleId(e.target.value)}
+                    onChange={(e) => handleModuleChange(e.target.value)}
                     style={{ width: '100%', height: '36px', padding: '0 8px' }}
                   >
                     <option value="">-- Select Module --</option>
@@ -225,7 +264,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
                   </label>
                   <select
                     value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
                     style={{ width: '100%', height: '36px', padding: '0 8px' }}
                   >
                     <option value="">-- Select Category --</option>
@@ -254,6 +293,22 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
                   </select>
                 </div>
               </div>
+
+              {isSubsiteModule && (
+                <div>
+                  <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--primary)', display: 'block', marginBottom: '4px' }}>
+                    Affected Office / State / URL *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={affectedOffice}
+                    onChange={(e) => setAffectedOffice(e.target.value)}
+                    placeholder="e.g. AG (A&E) Tamil Nadu — https://cag.gov.in/ae/tamil-nadu"
+                    style={{ width: '100%', height: '36px', padding: '0 10px' }}
+                  />
+                </div>
+              )}
 
               <div>
                 <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>
@@ -356,14 +411,21 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
               )}
 
               {schema.capabilities.can_mark_internal_only && (
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={isClientVisible}
-                    onChange={(e) => setIsClientVisible(e.target.checked)}
-                  />
-                  <span>Visible in Client Portal (uncheck for internal-only engineering task)</span>
-                </label>
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={isClientVisible}
+                      onChange={(e) => setIsClientVisible(e.target.checked)}
+                    />
+                    <span>Visible in Client Portal (uncheck for internal-only engineering task)</span>
+                  </label>
+                  {forcesInternalOnly && !isClientVisible && (
+                    <div style={{ fontSize: '11px', color: 'var(--primary)', marginTop: '3px', paddingLeft: '22px' }}>
+                      Auto-unchecked because an internal-only module or category is selected.
+                    </div>
+                  )}
+                </div>
               )}
 
               {/* Evidence Attachments + Voice Memo */}

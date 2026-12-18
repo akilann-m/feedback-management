@@ -227,6 +227,12 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
                     Original Client / User Request
                   </div>
                   <div style={{ fontSize: '13.5px', whiteSpace: 'pre-wrap' }}>{ticket.original_description}</div>
+                  {Boolean(ticket.custom_fields?.affected_office_or_url) && (
+                    <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)', fontSize: '12.5px' }}>
+                      <strong style={{ color: 'var(--primary)' }}>Affected Office / State / URL:</strong>{' '}
+                      <span>{String(ticket.custom_fields?.affected_office_or_url)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {!isClient && ticket.bs_translated_brief && (

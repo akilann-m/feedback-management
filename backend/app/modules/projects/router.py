@@ -901,6 +901,8 @@ async def get_ticket_raising_schema(
 
     mods = (await db.execute(mod_stmt.order_by(ProjectModule.sort_order.asc()))).scalars().all()
     cats = (await db.execute(cat_stmt.order_by(ProjectCategory.sort_order.asc()))).scalars().all()
+    if form_mode == "developer" and any(c.visibility == "internal_only" for c in cats):
+        cats = [c for c in cats if c.visibility == "internal_only" or c.name.lower() == "pain point"]
 
     statuses = (
         await db.execute(
