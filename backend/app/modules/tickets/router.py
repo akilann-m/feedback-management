@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 import openpyxl
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, desc, func, or_, select
+from sqlalchemy import and_, asc, case, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -216,6 +216,7 @@ async def _serialize_ticket_row(
         "deadline_date": t.deadline_date.isoformat() if t.deadline_date else None,
         "raised_by_name": t.raised_by_name,
         "assigned_team_id": str(t.assigned_team_id) if t.assigned_team_id else None,
+        "custom_fields": t.custom_fields or {},
         "action_owner": (
             None
             if is_client or not owner
@@ -248,6 +249,11 @@ async def list_tickets(
     search: Optional[str] = Query(None),
     only_mine: bool = Query(False),
     only_blocked: bool = Query(False),
+    sort_by: str = Query(
+        "serial_no",
+        pattern="^(serial_no|project|module|category|created_at|severity|raised_by|subject|status|deadline_date)$",
+    ),
+    sort_dir: str = Query("desc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     user: User = Depends(get_current_user),
@@ -274,9 +280,33 @@ async def list_tickets(
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar_one()
 
+    severity_rank = case(
+        (Ticket.severity == "critical", 4),
+        (Ticket.severity == "high", 3),
+        (Ticket.severity == "medium", 2),
+        else_=1,
+    )
+    sort_column_map = {
+        "serial_no": Ticket.serial_no,
+        "project": Project.name,
+        "module": ProjectModule.name,
+        "category": ProjectCategory.name,
+        "created_at": Ticket.created_at,
+        "severity": severity_rank,
+        "raised_by": Ticket.raised_by_name,
+        "subject": Ticket.subject,
+        "status": WorkflowStatus.sort_order,
+        "deadline_date": Ticket.deadline_date,
+    }
+    sort_col = sort_column_map.get(sort_by, Ticket.serial_no)
+    primary_order = asc(sort_col).nullslast() if sort_dir == "asc" else desc(sort_col).nullslast()
+    order_clauses = [primary_order]
+    if sort_by != "serial_no":
+        order_clauses.append(desc(Ticket.serial_no))
+
     rows = (
         await db.execute(
-            stmt.order_by(desc(Ticket.serial_no)).offset((page - 1) * page_size).limit(page_size)
+            stmt.order_by(*order_clauses).offset((page - 1) * page_size).limit(page_size)
         )
     ).all()
 

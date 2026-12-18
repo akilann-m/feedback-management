@@ -9,6 +9,9 @@ import {
   Calendar,
   X,
   CheckSquare,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from 'lucide-react';
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch, ProjectItem, TicketRow, WorkflowStatusItem } from '../lib/api';
@@ -55,6 +58,8 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   const [dateTo, setDateTo] = useState('');
   const [search, setSearch] = useState('');
   const [onlyMine, setOnlyMine] = useState(defaultOnlyMine);
+  const [sortBy, setSortBy] = useState<string>('serial_no');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -125,10 +130,12 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     if (dateTo) p.set('date_to', dateTo);
     if (search) p.set('search', search);
     if (onlyMine) p.set('only_mine', 'true');
+    p.set('sort_by', sortBy);
+    p.set('sort_dir', sortDir);
     p.set('page', String(page));
     p.set('page_size', String(pageSize));
     return p.toString();
-  }, [projectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, page, pageSize]);
+  }, [projectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, sortBy, sortDir, page, pageSize]);
 
   const { data: ticketsRes, isLoading } = useQuery({
     queryKey: ['tickets', queryString],
@@ -179,7 +186,55 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     setDateFrom('');
     setDateTo('');
     setSearch('');
+    setSortBy('serial_no');
+    setSortDir('desc');
     setPage(1);
+  };
+
+  const toggleSort = (field: string) => {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(field);
+      setSortDir(field === 'serial_no' || field === 'created_at' || field === 'severity' ? 'desc' : 'asc');
+    }
+    setPage(1);
+  };
+
+  const renderSortHeader = (label: string, field: string, minWidth?: string) => {
+    const active = sortBy === field;
+    return (
+      <th
+        onClick={() => toggleSort(field)}
+        title={`Sort by ${label} (${active && sortDir === 'asc' ? 'descending' : 'ascending'})`}
+        style={{
+          cursor: 'pointer',
+          userSelect: 'none',
+          whiteSpace: 'nowrap',
+          minWidth,
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            color: active ? 'var(--primary)' : 'inherit',
+          }}
+        >
+          <span>{label}</span>
+          {active ? (
+            sortDir === 'asc' ? (
+              <ArrowUp size={13} color="var(--primary)" />
+            ) : (
+              <ArrowDown size={13} color="var(--primary)" />
+            )
+          ) : (
+            <ArrowUpDown size={12} style={{ opacity: 0.45 }} />
+          )}
+        </span>
+      </th>
+    );
   };
 
   const handleBulkApply = async () => {
@@ -460,16 +515,16 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
                   />
                 </th>
               )}
-              {visibleCols.includes('serial') && <th>ID / Sl No</th>}
-              {visibleCols.includes('project') && <th>Project</th>}
-              {visibleCols.includes('module') && <th>Module</th>}
-              {visibleCols.includes('category') && <th>Category</th>}
-              {visibleCols.includes('date') && <th>Date</th>}
-              {visibleCols.includes('severity') && <th>Severity</th>}
-              {visibleCols.includes('raised_by') && !isClient && <th>Raised By</th>}
-              {visibleCols.includes('description') && <th style={{ minWidth: '280px' }}>Observation / Description</th>}
-              {visibleCols.includes('status') && <th>Status</th>}
-              {visibleCols.includes('deadline') && <th>Deadline</th>}
+              {visibleCols.includes('serial') && renderSortHeader('ID / Sl No', 'serial_no')}
+              {visibleCols.includes('project') && renderSortHeader('Project', 'project')}
+              {visibleCols.includes('module') && renderSortHeader('Module', 'module')}
+              {visibleCols.includes('category') && renderSortHeader('Category', 'category')}
+              {visibleCols.includes('date') && renderSortHeader('Date', 'created_at')}
+              {visibleCols.includes('severity') && renderSortHeader('Severity', 'severity')}
+              {visibleCols.includes('raised_by') && !isClient && renderSortHeader('Raised By', 'raised_by')}
+              {visibleCols.includes('description') && renderSortHeader('Observation / Description', 'subject', '280px')}
+              {visibleCols.includes('status') && renderSortHeader('Status', 'status')}
+              {visibleCols.includes('deadline') && renderSortHeader('Deadline', 'deadline_date')}
               {visibleCols.includes('owner') && !isClient && <th>Action Owner & Routing</th>}
             </tr>
           </thead>

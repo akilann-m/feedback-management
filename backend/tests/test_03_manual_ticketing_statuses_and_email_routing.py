@@ -61,6 +61,25 @@ async def test_manual_ticket_workflow_flags_translation_visibility_and_exports(c
     assert xlsx.status_code == 200
     assert xlsx.content[:2] == b"PK"
 
+    # Raise a low-severity ticket to verify asc/desc sorting
+    await client.post(
+        "/tickets",
+        json={
+            "project_id": proj["id"],
+            "module_id": schema["modules"][0]["id"],
+            "category_id": schema["categories"][0]["id"],
+            "severity": "low",
+            "subject": "Alpha sorting test ticket",
+            "original_description": "Low severity entry.",
+        },
+    )
+    asc_rows = (await client.get("/tickets?sort_by=serial_no&sort_dir=asc")).json()["data"]
+    desc_rows = (await client.get("/tickets?sort_by=serial_no&sort_dir=desc")).json()["data"]
+    assert [r["serial_no"] for r in asc_rows] == sorted(r["serial_no"] for r in asc_rows)
+    assert [r["serial_no"] for r in desc_rows] == sorted((r["serial_no"] for r in desc_rows), reverse=True)
+    sev_rows = (await client.get("/tickets?sort_by=severity&sort_dir=asc")).json()["data"]
+    assert sev_rows[0]["severity"] == "low"
+
 
 @pytest.mark.asyncio
 async def test_inbound_email_dedup_scrubber_and_email_logs(client: AsyncClient):
