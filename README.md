@@ -68,6 +68,7 @@ flowchart LR
 | Document | Audience | Description | Link |
 | :--- | :--- | :--- | :--- |
 | **Database Schema & Mapping** | Devs, DBAs, Architects | All 21 PostgreSQL tables, column types, FKs, Redis keys, and Pydantic API schemas | [md/DATABASE_SCHEMA.md](md/DATABASE_SCHEMA.md) |
+| **Tech Stack & Roles** | Leadership, Devs, Architects | Every frontend, backend, database, security & DevOps tool and its exact role | [md/TECH_STACK.md](md/TECH_STACK.md) |
 | **System Architecture** | Architects, Tech Leads | Stack breakdown, modular backend/frontend layout, security & concurrency model | [md/ARCHITECTURE.md](md/ARCHITECTURE.md) |
 | **Developer Onboarding Guide** | Engineers | Local setup, tests, parallel module ownership map & coding guardrails | [md/DEVELOPER_GUIDE.md](md/DEVELOPER_GUIDE.md) |
 | **DevOps & Deployment Guide** | DevOps, SRE | Docker Compose topology, `.env` config, ClamAV profile, backups & scaling | [md/DEVOPS_DEPLOYMENT.md](md/DEVOPS_DEPLOYMENT.md) |
