@@ -3,11 +3,19 @@ import { Filter, Search } from 'lucide-react';
 import type { ProjectItem, WorkflowStatusItem } from '../../api/projects';
 import type { ModuleOption } from './types';
 
+interface OptionItem {
+  value: string;
+  label: string;
+}
+
 interface Props {
   isClient: boolean;
+  hideProjectFilter?: boolean;
   projects: ProjectItem[];
   modules: ModuleOption[];
   statuses: WorkflowStatusItem[];
+  severities: OptionItem[];
+  sources: OptionItem[];
   activeModuleProjectId: string;
   search: string;
   setSearch: (v: string) => void;
@@ -43,9 +51,12 @@ interface Props {
 
 export const TicketFilterBar: React.FC<Props> = ({
   isClient,
+  hideProjectFilter = false,
   projects,
   modules,
   statuses,
+  severities,
+  sources,
   activeModuleProjectId,
   search,
   setSearch,
@@ -79,7 +90,7 @@ export const TicketFilterBar: React.FC<Props> = ({
   setPageSize,
 }) => (
   <div className="ops-card fb-anim" style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-    <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr 1fr', gap: '10px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: hideProjectFilter ? '1.6fr 1fr 1fr 1fr' : '1.6fr 1fr 1fr 1fr 1fr', gap: '10px' }}>
       <div style={{ position: 'relative' }}>
         <Search size={14} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '10px' }} />
         <input
@@ -94,23 +105,25 @@ export const TicketFilterBar: React.FC<Props> = ({
         />
       </div>
 
-      <select
-        value={projectId}
-        onChange={(e) => {
-          setProjectId(e.target.value);
-          setModuleId('');
-          setPage(1);
-        }}
-        style={{ height: '34px', padding: '0 8px', fontSize: '12.5px' }}
-      >
-        <option value="">All accessible projects</option>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {!isClient && p.space_type ? `[${p.space_type.toUpperCase()}] ` : ''}
-            {p.name}
-          </option>
-        ))}
-      </select>
+      {!hideProjectFilter && (
+        <select
+          value={projectId}
+          onChange={(e) => {
+            setProjectId(e.target.value);
+            setModuleId('');
+            setPage(1);
+          }}
+          style={{ height: '34px', padding: '0 8px', fontSize: '12.5px' }}
+        >
+          <option value="">All accessible projects</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {!isClient && p.space_type ? `[${p.space_type.toUpperCase()}] ` : ''}
+              {p.name}
+            </option>
+          ))}
+        </select>
+      )}
 
       <select
         value={moduleId}
@@ -138,10 +151,11 @@ export const TicketFilterBar: React.FC<Props> = ({
         style={{ height: '34px', padding: '0 8px', fontSize: '12.5px' }}
       >
         <option value="">All severities</option>
-        <option value="critical">Critical</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
+        {severities.map((sv) => (
+          <option key={sv.value} value={sv.value}>
+            {sv.label}
+          </option>
+        ))}
       </select>
 
       <select
@@ -164,17 +178,20 @@ export const TicketFilterBar: React.FC<Props> = ({
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px' }}>
       {!isClient && (
         <>
-          <select value={spaceType} onChange={(e) => setSpaceType(e.target.value)} style={{ height: '32px', padding: '0 8px' }}>
-            <option value="">All spaces</option>
-            <option value="internal">Internal</option>
-            <option value="external">External</option>
-          </select>
+          {!hideProjectFilter && (
+            <select value={spaceType} onChange={(e) => setSpaceType(e.target.value)} style={{ height: '32px', padding: '0 8px' }}>
+              <option value="">All spaces</option>
+              <option value="internal">Internal</option>
+              <option value="external">External</option>
+            </select>
+          )}
           <select value={source} onChange={(e) => setSource(e.target.value)} style={{ height: '32px', padding: '0 8px' }}>
             <option value="">All sources</option>
-            <option value="client_portal">Client Portal</option>
-            <option value="business_support_portal">Business Support</option>
-            <option value="developer_portal">Developer Portal</option>
-            <option value="email">Inbound Email</option>
+            {sources.map((src) => (
+              <option key={src.value} value={src.value}>
+                {src.label}
+              </option>
+            ))}
           </select>
           <input
             type="text"

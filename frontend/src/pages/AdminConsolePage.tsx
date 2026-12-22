@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderPlus, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowRight, FolderPlus, Trash2, X } from 'lucide-react';
 import { apiFetch, ProjectItem } from '../lib/api';
 import { useModalEntrance, useStaggerEntrance } from '../lib/motion';
-import { ProjectManageModal } from '../components/ProjectManageModal';
 
 export const AdminConsolePage: React.FC = () => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [spaceFilter, setSpaceFilter] = useState<'all' | 'external' | 'internal'>('all');
   const [showNewModal, setShowNewModal] = useState(false);
-  const [managingProjectId, setManagingProjectId] = useState<string | null>(null);
 
   const [pCode, setPCode] = useState('');
   const [pName, setPName] = useState('');
@@ -19,19 +19,24 @@ export const AdminConsolePage: React.FC = () => {
   const [pCats, setPCats] = useState('Pain Point, Bug Report, Feature Request');
 
   const { data: projectsRes, refetch } = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => apiFetch<{ data: ProjectItem[] }>('/projects'),
+    queryKey: ['projects', spaceFilter],
+    queryFn: () =>
+      apiFetch<{ data: ProjectItem[] }>(
+        spaceFilter === 'all' ? '/projects' : `/projects?space_type=${spaceFilter}`
+      ),
+    staleTime: 0,
   });
 
-  const allProjects = projectsRes?.data || [];
-  const projects = allProjects.filter((p) => spaceFilter === 'all' || p.space_type === spaceFilter);
-  const managingProject = allProjects.find((p) => p.id === managingProjectId) || null;
+  const projects = projectsRes?.data || [];
   const animRef = useStaggerEntrance('.adm-anim', [projects.length, spaceFilter]);
+
+  const openProject = (projectSlug: string) => {
+    navigate(`/projects/${projectSlug}`);
+  };
 
   const handleDeleteProject = async (p: ProjectItem) => {
     if (!window.confirm(`Delete project "${p.name}" (${p.code}) and all its tickets?`)) return;
     await apiFetch(`/projects/${p.id}`, { method: 'DELETE' });
-    if (managingProjectId === p.id) setManagingProjectId(null);
     await refetch();
     await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
     await queryClient.invalidateQueries({ queryKey: ['tickets'] });
@@ -96,7 +101,20 @@ export const AdminConsolePage: React.FC = () => {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: '16px' }}>
           {projects.map((p) => (
-            <div key={p.id} className="ops-card ops-card-lift adm-anim" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div
+              key={p.id}
+              role="link"
+              tabIndex={0}
+              onClick={() => openProject(p.slug || p.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openProject(p.slug || p.id);
+                }
+              }}
+              className="ops-card ops-card-lift adm-anim"
+              style={{ display: 'flex', flexDirection: 'column', gap: '12px', cursor: 'pointer' }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px' }}>
@@ -106,14 +124,23 @@ export const AdminConsolePage: React.FC = () => {
                         {p.space_type.toUpperCase()}
                       </span>
                     )}
+                    <span className={`badge ${p.status === 'at_risk' ? 'badge-critical' : 'badge-resolved'}`}>
+                      {p.status.replace('_', ' ')}
+                    </span>
                   </div>
                   <h2 style={{ fontSize: '17px', fontWeight: 700 }}>{p.name}</h2>
                   {p.client_org_name && <div style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{p.client_org_name}</div>}
                 </div>
 
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button type="button" onClick={() => setManagingProjectId(p.id)} className="btn-secondary" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                    <Settings2 size={13} /> Manage
+                <div style={{ display: 'flex', gap: '6px' }} onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => openProject(p.slug || p.id)}
+                    className="btn-secondary"
+                    style={{ padding: '5px 10px', fontSize: '12px' }}
+                    title={`Open ${p.name}`}
+                  >
+                    Open <ArrowRight size={13} />
                   </button>
                   <button type="button" onClick={() => handleDeleteProject(p)} title={`Delete ${p.name}`} className="btn-secondary" style={{ padding: '5px 8px', color: 'var(--urgent-text)' }}>
                     <Trash2 size={13} />
@@ -144,13 +171,6 @@ export const AdminConsolePage: React.FC = () => {
           pCats={pCats} setPCats={setPCats}
           onClose={() => setShowNewModal(false)}
           onSubmit={handleCreateProject}
-        />
-      )}
-
-      {managingProject && (
-        <ProjectManageModal
-          project={managingProject}
-          onClose={() => setManagingProjectId(null)}
         />
       )}
     </div>

@@ -8,6 +8,7 @@ import { useStaggerEntrance } from '../lib/motion';
 interface HubProjectCard {
   id: string;
   code: string;
+  slug: string;
   name: string;
   space_type: 'internal' | 'external';
   client_org_name?: string | null;
@@ -33,11 +34,15 @@ export const BusinessSupportHubPage: React.FC = () => {
   const [statusDraft, setStatusDraft] = useState('active');
 
   const { data } = useQuery({
-    queryKey: ['bs-hub'],
-    queryFn: () => apiFetch<{ projects: HubProjectCard[] }>('/dashboards/business-support'),
+    queryKey: ['bs-hub', spaceFilter],
+    queryFn: () =>
+      apiFetch<{ projects: HubProjectCard[] }>(
+        spaceFilter === 'all' ? '/dashboards/business-support' : `/dashboards/business-support?space_type=${spaceFilter}`
+      ),
+    staleTime: 0,
   });
 
-  const projects = (data?.projects || []).filter((p) => spaceFilter === 'all' || p.space_type === spaceFilter);
+  const projects = data?.projects || [];
   const animRef = useStaggerEntrance('.bs-card', [projects.length, spaceFilter]);
 
   const handleSaveHealth = async (projectId: string) => {
@@ -153,7 +158,7 @@ export const BusinessSupportHubPage: React.FC = () => {
                 <FolderGit2 size={13} />
                 <span>Teams: {p.teams.join(', ') || 'None assigned'}</span>
               </div>
-              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => navigate('/feedback')}>
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => navigate(`/projects/${p.slug || p.id}`)}>
                 Open Queue →
               </button>
             </div>

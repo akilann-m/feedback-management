@@ -94,6 +94,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
       });
       await refetch();
       await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
       await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
       onChanged?.();
     } catch (err: any) {
@@ -161,6 +162,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
     try {
       await apiFetch(`/tickets/${ticket.id}`, { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
       onClose();
     } catch (err: any) {
       setError(err.message || 'Delete failed');

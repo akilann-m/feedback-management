@@ -40,6 +40,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   const { data: projectsRes } = useQuery({
     queryKey: ['projects'],
     queryFn: () => apiFetch<{ data: ProjectItem[] }>('/projects'),
+    enabled: !defaultProjectId,
   });
   const projects = projectsRes?.data || [];
 
@@ -62,10 +63,10 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!projectId && projects.length > 0) {
+    if (!defaultProjectId && !projectId && projects.length > 0) {
       setProjectId(projects[0].id);
     }
-  }, [projects, projectId]);
+  }, [defaultProjectId, projects, projectId]);
 
   const { data: schema } = useQuery({
     queryKey: ['ticket-schema', projectId],
@@ -184,6 +185,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
 
       await queryClient.invalidateQueries({ queryKey: ['tickets'] });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
       await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
       onCreated?.(created.ticket.ticket_number);
       onClose();
@@ -223,22 +225,34 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '13px' }}>
-          <div>
-            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>
-              Project ({projects.length} accessible)
-            </label>
-            <select
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              style={{ width: '100%', height: '36px', padding: '0 10px' }}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {!isClient && p.space_type ? `[${p.space_type.toUpperCase()}] ` : ''}{p.name} ({p.code})
-                </option>
-              ))}
-            </select>
-          </div>
+          {!defaultProjectId ? (
+            <div>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>
+                Project ({projects.length} accessible)
+              </label>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                style={{ width: '100%', height: '36px', padding: '0 10px' }}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {!isClient && p.space_type ? `[${p.space_type.toUpperCase()}] ` : ''}{p.name} ({p.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : schema?.project && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-card-subtle)' }}>
+              <span className="font-mono" style={{ fontWeight: 700, color: 'var(--primary)', fontSize: '12px' }}>{schema.project.code}</span>
+              <span style={{ fontWeight: 600 }}>{schema.project.name}</span>
+              {!isClient && schema.project.space_type && (
+                <span className={`badge ${schema.project.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
+                  {schema.project.space_type.toUpperCase()}
+                </span>
+              )}
+            </div>
+          )}
 
           {schema && (
             <div ref={schemaSectionRef} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

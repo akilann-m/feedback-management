@@ -16,17 +16,22 @@ import { MeetingNotesModal } from '../features/tickets/MeetingNotesModal';
 interface FeedbackWorkspacePageProps {
   onSelectTicket: (id: string) => void;
   defaultOnlyMine?: boolean;
+  lockedProjectId?: string;
+  embedded?: boolean;
 }
 
 export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   onSelectTicket,
   defaultOnlyMine = false,
+  lockedProjectId,
+  embedded = false,
 }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const isClient = user?.role.dashboard_archetype === 'client';
 
-  const [projectId, setProjectId] = useState('');
+  const [projectId, setProjectId] = useState(lockedProjectId || '');
+  const effectiveProjectId = lockedProjectId || projectId;
   const [spaceType, setSpaceType] = useState('');
   const [moduleId, setModuleId] = useState('');
   const [severity, setSeverity] = useState('');
@@ -66,16 +71,17 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   const { data: projectsRes } = useQuery({
     queryKey: ['projects'],
     queryFn: () => apiFetch<{ data: ProjectItem[] }>('/projects'),
+    enabled: !lockedProjectId,
   });
   const projects = projectsRes?.data || [];
 
   const { data: statusesRes } = useQuery({
-    queryKey: ['statuses', projectId],
-    queryFn: () => apiFetch<{ data: WorkflowStatusItem[] }>(projectId ? `/statuses?project_id=${projectId}` : '/statuses'),
+    queryKey: ['statuses', effectiveProjectId],
+    queryFn: () => apiFetch<{ data: WorkflowStatusItem[] }>(effectiveProjectId ? `/statuses?project_id=${effectiveProjectId}` : '/statuses'),
   });
   const statuses = statusesRes?.data || [];
 
-  const activeModuleProjectId = projectId || (projects.length === 1 ? projects[0].id : '');
+  const activeModuleProjectId = effectiveProjectId || (projects.length === 1 ? projects[0].id : '');
 
   const { data: modulesRes } = useQuery({
     queryKey: ['modules', activeModuleProjectId],
@@ -85,16 +91,26 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   const modules = modulesRes?.data || [];
 
   const { data: usersRes } = useQuery({
-    queryKey: ['rbac-users'],
-    queryFn: () => apiFetch<{ data: StaffUserOption[] }>('/rbac/users'),
+    queryKey: ['rbac-users', 'staff'],
+    queryFn: () => apiFetch<{ data: StaffUserOption[] }>('/rbac/users?exclude_archetype=client'),
     enabled: !isClient,
+    staleTime: 0,
   });
-  const staffUsers = (usersRes?.data || []).filter((u) => u.role.name !== 'Client');
+  const staffUsers = usersRes?.data || [];
+
+  const { data: metaRes } = useQuery({
+    queryKey: ['ticket-meta'],
+    queryFn: () =>
+      apiFetch<{
+        severities: Array<{ value: string; label: string }>;
+        sources: Array<{ value: string; label: string }>;
+      }>('/tickets/meta'),
+  });
 
   const queryString = useMemo(() => {
     const p = new URLSearchParams();
-    if (projectId) p.set('project_id', projectId);
-    if (spaceType) p.set('space_type', spaceType);
+    if (effectiveProjectId) p.set('project_id', effectiveProjectId);
+    if (spaceType && !lockedProjectId) p.set('space_type', spaceType);
     if (moduleId) p.set('module_id', moduleId);
     if (severity) p.set('severity', severity);
     if (statusId) p.set('status_id', statusId);
@@ -109,11 +125,12 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     p.set('page', String(page));
     p.set('page_size', String(pageSize));
     return p.toString();
-  }, [projectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, sortBy, sortDir, page, pageSize]);
+  }, [effectiveProjectId, lockedProjectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, sortBy, sortDir, page, pageSize]);
 
   const { data: ticketsRes, isLoading } = useQuery({
     queryKey: ['tickets', queryString],
     queryFn: () => apiFetch<{ data: TicketRow[]; total: number }>(`/tickets?${queryString}`),
+    staleTime: 0,
   });
   const tickets = ticketsRes?.data || [];
   const total = ticketsRes?.total || 0;
@@ -135,7 +152,7 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   };
 
   const clearFilters = () => {
-    setProjectId('');
+    setProjectId(lockedProjectId || '');
     setSpaceType('');
     setModuleId('');
     setSeverity('');
@@ -176,10 +193,11 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     setBulkStatusId('');
     setBulkDeadline('');
     await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+    await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
   };
 
   return (
-    <div ref={headerRef} className="page-canvas">
+    <div ref={headerRef} className={embedded ? '' : 'page-canvas'}>
       <div
         className="fb-anim"
         style={{
@@ -192,7 +210,11 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
         }}
       >
         <div>
-          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>{isClient ? 'My Feedback' : 'Tickets'}</h1>
+          {embedded ? (
+            <h2 style={{ fontSize: '17px', fontWeight: 700 }}>Project Tickets ({total})</h2>
+          ) : (
+            <h1 style={{ fontSize: '23px', fontWeight: 700 }}>{isClient ? 'My Feedback' : 'Tickets'}</h1>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', position: 'relative' }}>
@@ -248,13 +270,16 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
 
       <TicketFilterBar
         isClient={isClient}
+        hideProjectFilter={Boolean(lockedProjectId)}
         projects={projects}
         modules={modules}
         statuses={statuses}
+        severities={metaRes?.severities || []}
+        sources={metaRes?.sources || []}
         activeModuleProjectId={activeModuleProjectId}
         search={search}
         setSearch={setSearch}
-        projectId={projectId}
+        projectId={effectiveProjectId}
         setProjectId={setProjectId}
         moduleId={moduleId}
         setModuleId={setModuleId}
@@ -315,7 +340,7 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
 
       {showMeetingModal && (
         <MeetingNotesModal
-          projectId={projectId}
+          projectId={effectiveProjectId}
           projects={projects}
           selectedIds={selectedIds}
           onClose={() => setShowMeetingModal(false)}

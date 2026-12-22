@@ -16,7 +16,7 @@ import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 interface AppShellProps {
   children: React.ReactNode;
-  onRaiseTicket: () => void;
+  onRaiseTicket: (projectId?: string | null) => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) => {
@@ -29,6 +29,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
   if (!user) return null;
 
   const archetype = user.role.dashboard_archetype;
+  const isProjectWorkspace = location.pathname.startsWith('/projects/');
 
   const navItems: Array<{ to: string; label: string; icon: React.ComponentType<any>; show: boolean }> = [
     {
@@ -41,7 +42,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       to: '/support',
       label: 'Project Pulse',
       icon: LayoutDashboard,
-      show: archetype === 'business_support' || archetype === 'admin',
+      show: archetype === 'business_support',
     },
     {
       to: '/dev',
@@ -59,7 +60,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       to: '/feedback',
       label: archetype === 'client' ? 'My Feedback' : 'Tickets',
       icon: ListChecks,
-      show: true,
+      show: archetype !== 'admin',
     },
     {
       to: '/people',
@@ -264,12 +265,18 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button type="button" onClick={onRaiseTicket} className="btn-primary">
-              <Plus size={14} />
-              <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
-            </button>
-          </div>
+          {!isProjectWorkspace && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => onRaiseTicket(null)}
+                className="btn-primary"
+              >
+                <Plus size={14} />
+                <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
+              </button>
+            </div>
+          )}
         </header>
 
         <main ref={pageRef} style={{ flex: 1 }}>{children}</main>
