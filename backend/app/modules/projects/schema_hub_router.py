@@ -1,8 +1,8 @@
 from __future__ import annotations
 import uuid
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,7 +33,7 @@ router = APIRouter()
 
 @router.get("/projects/{project_id}/ticket-schema")
 async def get_ticket_raising_schema(
-    project_id: uuid.UUID,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -91,6 +91,7 @@ async def get_ticket_raising_schema(
         "project": {
             "id": str(proj.id),
             "code": proj.code,
+            "slug": proj.slug,
             "name": proj.name,
             "space_type": None if form_mode == "client" else proj.space_type,
         },
@@ -119,6 +120,7 @@ async def get_ticket_raising_schema(
 
 @router.get("/dashboards/business-support")
 async def get_business_support_hub(
+    space_type: Optional[str] = Query(None, pattern="^(internal|external)$"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -128,6 +130,8 @@ async def get_business_support_hub(
         raise HTTPException(status_code=403, detail="Not authorized for Business Support Hub")
 
     proj_stmt = await get_accessible_projects_query(db, user)
+    if space_type:
+        proj_stmt = proj_stmt.where(Project.space_type == space_type)
     projects = (await db.execute(proj_stmt.order_by(Project.space_type.asc(), Project.name.asc()))).scalars().all()
     proj_ids = [p.id for p in projects]
 
@@ -168,6 +172,7 @@ async def get_business_support_hub(
             summary_cards.append({
                 "id": str(p.id),
                 "code": p.code,
+                "slug": p.slug,
                 "name": p.name,
                 "space_type": p.space_type,
                 "client_org_name": p.client_org_name,

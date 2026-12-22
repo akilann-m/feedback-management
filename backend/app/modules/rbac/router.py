@@ -14,7 +14,18 @@ from app.core.deps import (
 )
 from app.core.security import hash_password
 from app.db.session import get_db
-from app.models import Permission, ProjectMembership, Role, Team, TeamMembership, Ticket, User, WorkflowStatus
+from app.models import (
+    Permission,
+    Project,
+    ProjectMembership,
+    ProjectTeam,
+    Role,
+    Team,
+    TeamMembership,
+    Ticket,
+    User,
+    WorkflowStatus,
+)
 from app.modules.auth.router import _clean_username, _generate_unique_username
 from app.services.audit_service import record_audit
 
@@ -242,6 +253,8 @@ async def delete_role(
 @router.get("/users")
 async def list_users(
     archetype: Optional[str] = Query(None),
+    exclude_archetype: Optional[str] = Query(None),
+    eligible_for_project_id: Optional[uuid.UUID] = Query(None),
     include_inactive: bool = Query(False),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -251,6 +264,12 @@ async def list_users(
         stmt = stmt.where(User.is_active.is_(True))
     if archetype:
         stmt = stmt.where(Role.dashboard_archetype == archetype)
+    if exclude_archetype:
+        stmt = stmt.where(Role.dashboard_archetype != exclude_archetype)
+    if eligible_for_project_id:
+        proj = (await db.execute(select(Project).where(Project.id == eligible_for_project_id))).scalar_one_or_none()
+        if proj and proj.space_type == "internal":
+            stmt = stmt.where(Role.dashboard_archetype != "client")
     stmt = stmt.order_by(Role.hierarchy_rank.desc(), User.name.asc())
     users = (await db.execute(stmt)).scalars().all()
 
@@ -447,10 +466,15 @@ async def delete_user(
 
 @router.get("/teams")
 async def list_teams(
+    exclude_project_id: Optional[uuid.UUID] = Query(None),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    res = await db.execute(select(Team).where(Team.is_active.is_(True)).order_by(Team.name.asc()))
+    stmt = select(Team).where(Team.is_active.is_(True))
+    if exclude_project_id:
+        assigned_sq = select(ProjectTeam.team_id).where(ProjectTeam.project_id == exclude_project_id)
+        stmt = stmt.where(Team.id.not_in(assigned_sq))
+    res = await db.execute(stmt.order_by(Team.name.asc()))
     teams = res.scalars().all()
     return {
         "data": [

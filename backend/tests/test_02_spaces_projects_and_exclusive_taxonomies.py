@@ -114,3 +114,28 @@ async def test_super_admin_dynamic_space_permissions_and_client_space_hiding(cli
     await login_as(client, "superadmin@opsdesk-test.com")
     await client.patch(f"/rbac/users/{dev_user['id']}", json={"granted_permissions": []})
     await client.patch(f"/rbac/roles/{junior_role['id']}", json={"permission_keys": orig_perms})
+
+
+@pytest.mark.asyncio
+async def test_project_slug_lookup_and_uniqueness(client: AsyncClient):
+    await login_as(client, "superadmin@opsdesk-test.com")
+    res = await client.get("/projects/external-alpha")
+    assert res.status_code == 200, res.text
+    proj = res.json()["project"]
+    assert proj["code"] == "EXTA"
+    assert proj["slug"] == "external-alpha"
+
+    # Lookup by UUID still works seamlessly too
+    res_uuid = await client.get(f"/projects/{proj['id']}")
+    assert res_uuid.status_code == 200
+    assert res_uuid.json()["project"]["slug"] == "external-alpha"
+
+    # Creating projects with matching slugified names auto-deduplicates cleanly
+    p1 = await client.post("/projects", json={"code": "SLG1", "name": "Fortress Portal", "space_type": "external"})
+    p2 = await client.post("/projects", json={"code": "SLG2", "name": "Fortress! Portal", "space_type": "external"})
+    assert p1.status_code == 201 and p2.status_code == 201
+    assert p1.json()["project"]["slug"] == "fortress-portal"
+    assert p2.json()["project"]["slug"] == "fortress-portal-2"
+
+    await client.delete(f"/projects/{p1.json()['project']['id']}")
+    await client.delete(f"/projects/{p2.json()['project']['id']}")

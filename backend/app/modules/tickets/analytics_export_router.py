@@ -18,6 +18,25 @@ from .serializers import build_filtered_ticket_stmt
 router = APIRouter()
 
 
+@router.get("/tickets/meta")
+async def get_ticket_filter_meta(_: User = Depends(get_current_user)):
+    """Canonical severities and intake sources for dynamic filter dropdowns."""
+    return {
+        "severities": [
+            {"value": "critical", "label": "Critical"},
+            {"value": "high", "label": "High"},
+            {"value": "medium", "label": "Medium"},
+            {"value": "low", "label": "Low"},
+        ],
+        "sources": [
+            {"value": "client_portal", "label": "Client Portal"},
+            {"value": "business_support_portal", "label": "Business Support"},
+            {"value": "developer_portal", "label": "Developer Portal"},
+            {"value": "email", "label": "Inbound Email"},
+        ],
+    }
+
+
 @router.get("/tickets/survey-charts")
 async def get_survey_charts(
     project_id: Optional[uuid.UUID] = Query(None),

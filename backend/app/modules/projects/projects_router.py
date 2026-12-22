@@ -16,6 +16,7 @@ from app.core.deps import (
 )
 from app.db.session import get_db
 from app.models import (
+    MeetingNote,
     Project,
     ProjectCategory,
     ProjectMembership,
@@ -31,7 +32,7 @@ from app.models import (
 from app.services.audit_service import record_audit
 
 from .schemas import AssignMemberPayload, AssignTeamPayload, ProjectCreate, ProjectUpdate
-from .serializers import clean_health_summary, get_project_or_404
+from .serializers import clean_health_summary, generate_unique_project_slug, get_project_or_404
 
 router = APIRouter()
 
@@ -90,6 +91,7 @@ async def list_projects(
             {
                 "id": str(p.id),
                 "code": p.code,
+                "slug": p.slug,
                 "name": p.name,
                 "space_type": None if is_client_viewer else p.space_type,
                 "client_org_name": p.client_org_name,
@@ -118,6 +120,7 @@ async def create_project(
 
     proj = Project(
         code=clean_code,
+        slug=await generate_unique_project_slug(db, payload.name),
         name=payload.name.strip(),
         space_type=payload.space_type,
         client_org_name=payload.client_org_name if payload.space_type == "external" else None,
@@ -151,28 +154,84 @@ async def create_project(
         what_changed=f"Created {proj.space_type} project '{proj.name}' ({proj.code})",
     )
     await db.commit()
-    return {"status": "success", "project": {"id": str(proj.id), "code": proj.code, "name": proj.name}}
+    return {"status": "success", "project": {"id": str(proj.id), "code": proj.code, "slug": proj.slug, "name": proj.name}}
 
 
 @router.get("/projects/{project_id}")
 async def get_project(
-    project_id: uuid.UUID,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     proj = await get_project_or_404(db, project_id)
     role, perms = await check_project_permission(db, user, proj)
+    is_client_viewer = role.dashboard_archetype == "client"
+
+    t_rows = (
+        await db.execute(
+            select(Ticket.is_blocked, Ticket.is_client_visible, Ticket.bs_translated_brief, Ticket.raised_by_perspective, WorkflowStatus.is_closed)
+            .join(WorkflowStatus, Ticket.status_id == WorkflowStatus.id)
+            .where(Ticket.project_id == proj.id, Ticket.is_deleted.is_(False))
+        )
+    ).all()
+    p_stats = {"total": 0, "open": 0, "blocked": 0, "closed": 0, "needs_translation": 0}
+    for is_blocked, is_client_vis, bs_brief, persp, is_closed in t_rows:
+        if is_client_viewer and not is_client_vis:
+            continue
+        p_stats["total"] += 1
+        if is_closed:
+            p_stats["closed"] += 1
+        else:
+            p_stats["open"] += 1
+            if is_blocked:
+                p_stats["blocked"] += 1
+            if not bs_brief and persp == "client":
+                p_stats["needs_translation"] += 1
+
+    pt_rows = (
+        await db.execute(
+            select(Team.id, Team.name, Team.team_type)
+            .join(ProjectTeam, ProjectTeam.team_id == Team.id)
+            .where(ProjectTeam.project_id == proj.id)
+        )
+    ).all()
+
+    recent_meetings = []
+    if not is_client_viewer:
+        m_rows = (
+            await db.execute(
+                select(MeetingNote)
+                .where(MeetingNote.project_id == proj.id)
+                .order_by(MeetingNote.meeting_date.desc())
+                .limit(5)
+            )
+        ).scalars().all()
+        recent_meetings = [
+            {
+                "id": str(m.id),
+                "title": m.title,
+                "meeting_date": m.meeting_date.isoformat(),
+                "summary": m.summary,
+                "attendees": m.attendees,
+            }
+            for m in m_rows
+        ]
+
     return {
         "project": {
             "id": str(proj.id),
             "code": proj.code,
+            "slug": proj.slug,
             "name": proj.name,
-            "space_type": None if role.dashboard_archetype == "client" else proj.space_type,
+            "space_type": None if is_client_viewer else proj.space_type,
             "client_org_name": proj.client_org_name,
             "description": proj.description,
             "status": proj.status,
             "health_summary": clean_health_summary(proj.health_summary),
             "custom_settings": proj.custom_settings,
+            "stats": p_stats,
+            "teams": [{"id": str(tid), "name": tname, "team_type": ttype} for tid, tname, ttype in pt_rows],
+            "recent_meetings": recent_meetings,
             "effective_role": role.slug,
             "effective_permissions": sorted(list(perms)),
         }
@@ -181,7 +240,7 @@ async def get_project(
 
 @router.patch("/projects/{project_id}")
 async def update_project(
-    project_id: uuid.UUID,
+    project_id: str,
     payload: ProjectUpdate,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -191,6 +250,7 @@ async def update_project(
 
     if payload.name is not None:
         proj.name = payload.name.strip()
+        proj.slug = await generate_unique_project_slug(db, proj.name, exclude_project_id=proj.id)
     if payload.client_org_name is not None:
         proj.client_org_name = payload.client_org_name
     if payload.description is not None:
@@ -214,12 +274,12 @@ async def update_project(
         what_changed=f"Updated project '{proj.name}' settings/health summary",
     )
     await db.commit()
-    return {"status": "success"}
+    return {"status": "success", "project": {"id": str(proj.id), "code": proj.code, "slug": proj.slug, "name": proj.name}}
 
 
 @router.delete("/projects/{project_id}")
 async def delete_project(
-    project_id: uuid.UUID,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
