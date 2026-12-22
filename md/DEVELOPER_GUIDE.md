@@ -71,10 +71,11 @@ Large routers are split into focused files with a barrel `router.py`:
 | **API Clients** | `src/api/{client,auth,projects,tickets}.ts` | Add domain endpoints/interfaces here; `src/lib/api.ts` re-exports them for backwards compatibility |
 | **Feature Slices** | `src/features/people/` | `types.ts`, `AddUserModal.tsx`, `EditUserAccessModal.tsx`, `AddTeamModal.tsx` |
 | | `src/features/profile/` | `constants.ts`, `ProfileHeaderCard.tsx`, `ProfileDetailsTab.tsx`, `SecurityPreferencesTab.tsx`, `RoleTeamsProjectsTab.tsx` |
+| | `src/features/projects/` | `ProjectHealthTab.tsx`, `ProjectTaxonomiesTab.tsx`, `ProjectPeopleTab.tsx`, `ProjectEmailRoutesTab.tsx` |
 | | `src/features/settings/` | `WorkflowStatusesTab.tsx`, `RolesMatrixTab.tsx`, `MailboxesTab.tsx`, `AuditAndEmailLogsTab.tsx` |
 | | `src/features/tickets/` | `types.ts`, `TicketSurveyCharts.tsx`, `TicketFilterBar.tsx`, `TicketTable.tsx`, `TicketBulkBar.tsx`, `MeetingNotesModal.tsx` |
-| **Pages** | `src/pages/*.tsx` | Keep pages as thin orchestrators wiring queries/state into feature components |
-| **Global Shell** | `src/components/{AppShell,DynamicTicketModal,ProjectManageModal,TicketDetailDrawer}.tsx` | Shared app chrome, transparent Pravartak brand imports from `src/assets/` (`pravartak-logo.png`, `pravartak-logo-light.png`), and cross-route drawers |
+| **Pages** | `src/pages/*.tsx` | Keep pages as thin orchestrators wiring queries/state into feature components (e.g. `ProjectDetailPage.tsx`) |
+| **Global Shell** | `src/components/{AppShell,DynamicTicketModal,TicketDetailDrawer}.tsx` | Shared app chrome, transparent Pravartak brand imports from `src/assets/` (`pravartak-logo.png`, `pravartak-logo-light.png`), and cross-route drawers |
 | **Brand Assets** | `src/assets/`, `public/favicon.png`, root `assets/` | Vite-bundled logos in `src/assets/`, browser favicon in `public/favicon.png`, and source brand originals in `assets/` |
 
 ---

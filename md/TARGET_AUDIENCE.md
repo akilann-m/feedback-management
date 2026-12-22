@@ -22,7 +22,7 @@ Opsdesk is designed for **multi-project software delivery agencies, IT product t
   - Launch new projects quickly with project-exclusive modules and categories (without forcing every project into a rigid shared template).
   - Delegate project assignments down the hierarchy without losing governance.
   - Define custom dynamic roles (`hierarchy_rank` 1–99) and approve self-registered staff.
-- **Primary Views**: **Projects (`/admin`)**, **People & Teams (`/people`)**, **Settings (`/settings`)**, **Project Pulse (`/support`)**.
+- **Primary Views**: **Projects (`/admin`)** -> opens `/projects/:projectSlug` (e.g., `/projects/cag_v2`) (**Tickets**, **Project Health**, **Modules & Categories**, **People & Teams**, **Email Alerts**), **People & Teams (`/people`)**, **Settings (`/settings`)**.
 
 ### 2. Business Support / Delivery SPOCs (`business_support` archetype)
 - **Who they are**: Client Delivery Managers, Business Analysts, Functional Support Leads, Account Coordinators.

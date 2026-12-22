@@ -15,9 +15,11 @@ Opsdesk enforces a strict boundary between two project spaces:
 ## 2. Creating & Configuring Projects (**Projects** `/admin`)
 
 1. Click **+ New Project** to create an Internal or External project with a unique `code` (e.g., `CAG`, `DSA`), `name`, and optional `client_org_name` — or click the **Trash / Delete** button on any project card (`DELETE /projects/{id}`) to remove a project permanently.
-2. Click **Manage** on any project card (`ProjectManageModal`) to configure:
+2. Click any project card (or its **Open** button) to open its dedicated **Project Workspace (`/projects/:projectSlug`, e.g., `/projects/cag_v2`)** in the same page, containing 5 focused tabs (replacing unified Admin Tickets and Project Pulse pages):
+   - **Tickets**: Project-exclusive ticket workspace (filtered strictly to this project, with module/severity/status filters, Survey Charts, Meeting Notes, Excel export, and bulk triage).
+   - **Project Health**: Live Open, Blocked, Needs Brief, and Closed metrics, blocked/translation warnings, assigned teams, recent meetings, and editable `status` + Client-Facing Status Summary (`PATCH /projects/{id}`).
    - **Modules & Categories**: Add or delete project-exclusive modules and categories with custom `visibility` (`all` vs. `internal_only`), default team/assignee, and default severity (deleting a module/category keeps historical tickets intact by clearing only the reference).
-   - **People & Teams**: Add or remove Dev/BS teams and individual users directly with live modal updates. Assign per-project role overrides (`project_role_id`) when someone acts as a Lead on one project and a contributor on another.
+   - **People & Teams**: Add or remove Dev/BS teams and individual users directly. Assign per-project role overrides (`project_role_id`) when someone acts as a Lead on one project and a contributor on another.
    - **Email Alerts (`email_routing_rules`)**: Add, update, or delete module-specific `Leader`, `To`, and `CC` email alert rules.
 
 ---

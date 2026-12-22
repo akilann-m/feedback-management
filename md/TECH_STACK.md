@@ -1,91 +1,94 @@
-# Technology Stack & Role Guide — Opsdesk v3.0
+# Technology Stack & Component Guide — Opsdesk v3.0
 
-This document explains every technology used in **Opsdesk v3.0**, what role it plays in the platform, why it was chosen, and where it lives in the codebase.
+Opsdesk is a multi-project bug tracking, client feedback, and delivery coordination platform. Rather than relying on automated AI triage, every status transition, team assignment, and client update is tracked manually with strict role boundaries and per-project configurations.
 
----
-
-## Quick Overview (One-Line Stack Summary)
-
-- **Frontend**: React 19 + TypeScript + Vite + React Router + TanStack Query + GSAP + Recharts + Lucide Icons + Nginx
-- **Backend**: Python 3.12+ + FastAPI + Uvicorn + Pydantic v2 + Async SQLAlchemy 2.0 + Alembic + ARQ
-- **Data & Caching**: PostgreSQL 16 (`asyncpg`) + Redis 7 (`redis.asyncio`)
-- **Security, Files & Exports**: Argon2-cffi + PyJWT (HTTP-only cookies) + Evidence Vault + ClamAV (optional) + OpenPyXL
-- **Quality & Containers**: Oxlint + Pytest + HTTPX + Docker Compose
+This guide covers every technology in the project, what problem it solves here, and where it sits in the codebase.
 
 ---
 
-## 1. End-to-End Request Flow
+## Stack Overview
+
+- **Frontend:** React 19, TypeScript, Vite 8, React Router 7, TanStack Query 5, GSAP, Recharts, Lucide React, Nginx
+- **Backend:** Python 3.12+, FastAPI, Uvicorn, Pydantic v2, Async SQLAlchemy 2.0, Alembic, ARQ
+- **Databases & Cache:** PostgreSQL 16 (`asyncpg`), Redis 7 (`redis.asyncio`)
+- **Security, Files & Reporting:** `argon2-cffi`, PyJWT (`HS256` HTTP-only cookies), Evidence Vault (with optional ClamAV), OpenPyXL
+- **Testing, Linting & Packaging:** Pytest, HTTPX, Oxlint, Docker Compose
+
+---
+
+## How Everything Fits Together
 
 ```mermaid
 flowchart LR
-    User["User Browser"] -->|":5173"| Nginx["Nginx (frontend container)"]
-    Nginx -->|"Static HTML/JS/CSS"| React["React 19 + TypeScript + GSAP + Recharts"]
-    Nginx -->|"/api/v1/* proxy"| FastAPI["FastAPI + Uvicorn (:8000)"]
+    User["User Browser"] -->|":5173"| Nginx["Nginx (Frontend Container)"]
+    Nginx -->|"Static React Bundle"| React["React 19 + TypeScript + GSAP + Recharts"]
+    Nginx -->|"/api/v1/* Reverse Proxy"| FastAPI["FastAPI + Uvicorn (:8000)"]
     FastAPI -->|"Async SQLAlchemy + asyncpg"| PG[("PostgreSQL 16<br/>21 Relational Tables")]
-    FastAPI -->|"JWT Blacklist + Email Dedup"| Redis[("Redis 7<br/>In-Memory Store")]
-    Worker["ARQ Worker Container"] -->|"Cron Jobs"| Redis
-    Worker -->|"Auto-Close Updates"| PG
-    FastAPI -->|"Uploads / Signed URLs"| Vault["Evidence Vault + Optional ClamAV"]
+    FastAPI -->|"Revoked Tokens + Email Dedup"| Redis[("Redis 7<br/>In-Memory Store")]
+    Worker["ARQ Background Worker"] -->|"Scheduled Jobs"| Redis
+    Worker -->|"Auto-Close Transitions"| PG
+    FastAPI -->|"Attachments / Signed Downloads"| Vault["Evidence Vault + Optional ClamAV"]
 ```
 
+When someone opens Opsdesk in a browser on port `5173`, Nginx serves the compiled React application and forwards any `/api/v1/*` call to the FastAPI backend on port `8000`. FastAPI reads and writes permanent project data in PostgreSQL, checks Redis for logged-out session tokens or duplicate webhooks, and leaves scheduled background work (such as automatically closing old released tickets) to the ARQ worker container.
+
 ---
 
-## 2. Frontend Technologies (`frontend/`)
+## 1. Frontend Stack (`frontend/`)
 
-| Technology | Spec (`package.json`) | Role in Opsdesk | Why We Use It | Where in Repo |
+| Technology | Version | What It Does in Opsdesk | Why It Was Chosen | Key Files |
 | :--- | :--- | :--- | :--- | :--- |
-| **React** | `^19.2.8` | Component-based UI for all portals, modals, drawers, and dynamic ticket forms | Cleanly separates Admin, Business Support, Developer, and Client views using reusable feature components | `frontend/src/pages/`, `frontend/src/features/` |
-| **TypeScript** | `~6.0.2` | Compile-time type checking (`tsc -b`) across API responses, permissions, and form state | Catches schema mismatches before runtime when multiple developers work in parallel | `frontend/src/api/`, `frontend/tsconfig.app.json` |
-| **Vite** | `^8.3.0` | Dev server (`npm run dev`) with `/api` proxy and production asset bundler (`npm run build`) | Instant hot module updates in dev and content-hashed bundles (`dist/assets/*`, including logos) for production | `frontend/vite.config.ts`, `frontend/package.json` |
-| **React Router** | `^7.18.8` | Client-side routing (`/admin`, `/support`, `/dev`, `/client`, `/feedback`, `/people`, `/settings`, `/profile`) | Instant tab/page switching without full reloads, plus role guards redirecting unauthorized portals | `frontend/src/App.tsx`, `frontend/src/components/AppShell.tsx` |
-| **TanStack Query** | `^5.108.7` | API data fetching, caching (`staleTime: 10s`), and automatic cache invalidation | Keeps ticket lists, project cards, and stats in sync automatically after create, update, or delete actions | `frontend/src/App.tsx`, `frontend/src/pages/`, `frontend/src/features/` |
-| **GSAP + `@gsap/react`** | `^3.15.1`, `^2.1.2` | GPU-composited staggered entrances, modal springs, slide-up bulk bars, row ripples, and tab transitions | Delivers smooth, fluid motion across the UI while honoring `prefers-reduced-motion` | `frontend/src/lib/motion.ts` |
-| **Recharts** | `^3.11.3` | Renders interactive bar and pie charts inside **Survey Charts** | Visualizes filtered module, severity, and status distributions directly in the browser | `frontend/src/features/tickets/TicketSurveyCharts.tsx` |
-| **Lucide React** | `^1.55.0` | Consistent UI icons across sidebar navigation, tables, sort indicators, and action buttons | Lightweight, tree-shakable vector icons matching the Warm Brown & Beige theme | `frontend/src/` |
-| **Nginx** | `1.27-alpine` | Serves the compiled SPA and reverse-proxies `/api/*` requests to `backend:8000` inside Docker | Keeps frontend and backend under one origin (`:5173`) so `HttpOnly` cookies work without CORS friction | `frontend/nginx.conf`, `frontend/Dockerfile` |
+| **React** | `^19.2.8` | Renders all role-based dashboards, tables, modals, drawers, and per-project tabs | Component composition makes it straightforward to reuse tables and ticket drawers across Admin, Business Support, Developer, and Client screens | `frontend/src/pages/`, `frontend/src/features/` |
+| **TypeScript** | `~6.0.2` | Enforces static types across API responses, user permissions, and ticket form fields | Prevents subtle runtime bugs when multiple developers modify ticket schemas or RBAC structures | `frontend/src/api/`, `frontend/tsconfig.app.json` |
+| **Vite** | `^8.3.0` | Runs the local dev server (with `/api` proxying) and builds the production bundle | Instant hot reload while developing and fast `tsc -b && vite build` output with hashed static assets | `frontend/vite.config.ts`, `frontend/package.json` |
+| **React Router** | `^7.18.8` | Handles client-side navigation (`/admin`, `/projects/:projectSlug`, `/support`, `/dev`, `/client`, `/feedback`, `/people`, `/settings`, `/profile`) | Lets users switch views without reloading the browser and protects role routes based on dashboard archetype | `frontend/src/App.tsx`, `frontend/src/components/AppShell.tsx` |
+| **TanStack Query** | `^5.108.7` | Manages API fetching, loading/error states, and automatic cache invalidation | Keeps live ticket tables, project lists, and health metrics current immediately after any edit, creation, or deletion (`staleTime: 0` on live operational queries) | `frontend/src/App.tsx`, `frontend/src/pages/`, `frontend/src/features/` |
+| **GSAP + `@gsap/react`** | `^3.15.1` / `^2.1.2` | Animates card entrances, modal popups, tab transitions, and bulk action bars | GPU-accelerated animations that respect `prefers-reduced-motion` without blocking interactions | `frontend/src/lib/motion.ts` |
+| **Recharts** | `^3.11.3` | Renders interactive bar and pie charts for ticket breakdowns | Gives Business Support and clients visual summaries by module, severity, and status | `frontend/src/features/tickets/TicketSurveyCharts.tsx` |
+| **Lucide React** | `^1.55.0` | Provides crisp vector icons for sidebars, sort arrows, status indicators, and modals | Lightweight and consistent across the Warm Beige & Espresso Brown theme | `frontend/src/` |
+| **Nginx** | `1.27-alpine` | Serves static production HTML/JS/CSS and proxies `/api/*` requests to `backend:8000` | Keeps frontend and API on the same origin (`:5173`), allowing secure `HttpOnly` cookies to work without CORS preflight failures | `frontend/nginx.conf`, `frontend/Dockerfile` |
 
 ---
 
-## 3. Backend Technologies (`backend/`)
+## 2. Backend Stack (`backend/`)
 
-| Technology | Spec (`requirements.txt`) | Role in Opsdesk | Why We Use It | Where in Repo |
+| Technology | Version | What It Does in Opsdesk | Why It Was Chosen | Key Files |
 | :--- | :--- | :--- | :--- | :--- |
-| **Python** | `3.12+` | Core backend language across API routers, models, services, and workers | Clean syntax, strong async ecosystem, and rich data/security library support | `backend/app/` |
-| **FastAPI** | `>=0.115.0` | Asynchronous REST API framework serving `/api/v1/*` and OpenAPI Swagger docs (`/docs`) | High concurrency for non-blocking I/O, dependency injection (`get_db`, `require_permission`), and fast routing | `backend/app/main.py`, `backend/app/modules/*/router.py` |
-| **Uvicorn** | `>=0.34.0` (`[standard]`) | Production ASGI server running FastAPI with `uvloop` | Handles concurrent async HTTP connections efficiently under multi-user load | `backend/Dockerfile` |
-| **Pydantic v2 + Settings** | `>=2.10.0`, `>=2.7.0` | Request payload validation and typed `.env` configuration loading (`email-validator` for emails) | Automatically rejects malformed payloads with clear HTTP 422 errors and centralizes environment config | `backend/app/core/config.py`, `backend/app/modules/*/schemas.py` |
-| **SQLAlchemy Async** | `>=2.0.36` (`[asyncio]`) | Async ORM mapping Python classes to **21** relational tables | Type-safe queries, relationship loading, `pool_pre_ping=True` connection reliability, and strict FK rules | `backend/app/db/session.py`, `backend/app/models/` |
-| **`asyncpg` / `psycopg2-binary`** | `>=0.30.0` / `>=2.9.10` | High-speed PostgreSQL drivers (async runtime driver + sync migration helper) | `asyncpg` delivers fast non-blocking database queries for FastAPI and ARQ | `backend/app/core/config.py`, `backend/app/db/session.py` |
-| **Alembic** | `>=1.14.0` | Database schema migration runner executed at container startup (`alembic upgrade head`) | Safely tracks and applies schema changes across deployments | `backend/alembic/`, `backend/Dockerfile` |
-| **ARQ** | `>=0.26.1` | Async Redis-backed background worker running scheduled cron tasks every 15 minutes | Runs background auto-close transitions (`Released -> Closed @ 72h`) outside web request threads | `backend/app/worker.py`, `compose.yaml` |
+| **Python** | `3.12+` | Powers the REST API, database models, file vault, and cron worker | Clear, readable code with mature async and web security libraries | `backend/app/` |
+| **FastAPI** | `>=0.115.0` | Exposes REST endpoints under `/api/v1/*` and generates Swagger API docs at `/docs` | Native `async/await` support for high concurrency plus automatic request/response validation via dependency injection (`get_db`, `require_permission`) | `backend/app/main.py`, `backend/app/modules/*/router.py` |
+| **Uvicorn** | `>=0.34.0` | Runs the FastAPI ASGI server inside the backend container | Handles concurrent HTTP connections efficiently across multiple users | `backend/Dockerfile` |
+| **Pydantic v2** | `>=2.10.0` | Validates every incoming JSON body and loads `.env` settings (`pydantic-settings`) | Blocks invalid inputs at the boundary with clear `422` error details | `backend/app/core/config.py`, `backend/app/modules/*/schemas.py` |
+| **SQLAlchemy 2.0 Async** | `>=2.0.36` | Maps Python models to 21 PostgreSQL tables and runs parameterized queries | Strong relational safety, foreign-key constraints, and reliable pooling (`pool_pre_ping=True`) | `backend/app/db/session.py`, `backend/app/models/` |
+| **`asyncpg` + `psycopg2-binary`** | `>=0.30.0` / `>=2.9.10` | `asyncpg` handles non-blocking runtime queries; `psycopg2` supports synchronous Alembic migrations | High-throughput database access under concurrent load | `backend/app/core/config.py` |
+| **Alembic** | `>=1.14.0` | Applies schema migrations automatically on startup (`alembic upgrade head`) | Ensures every database instance (local, staging, cloud) matches the exact table schema cleanly | `backend/alembic/versions/` |
+| **ARQ** | `>=0.26.1` | Executes background cron jobs every 15 minutes inside the `worker` container | Keeps timed operations (such as closing `Released` tickets after 72 hours) off the HTTP request path | `backend/app/worker.py`, `compose.yaml` |
 
 ---
 
-## 4. Data Stores & Why Both PostgreSQL and Redis Are Used
+## 3. Why Both PostgreSQL 16 and Redis 7?
 
-| Store | Image / Driver | Role in Opsdesk | Why We Need It |
+Teams often ask why two data stores are needed instead of just PostgreSQL:
+
+| Store | Purpose | What Lives Here | Why Not Use Only One? |
 | :--- | :--- | :--- | :--- |
-| **PostgreSQL 16** | `postgres:16-alpine` | **Permanent source of truth** across 21 tables (users, 6+ dynamic roles, 30 permissions, projects, exclusive modules/categories, tickets, comments, attachments, email logs, audit chain) | Enforces ACID transactions, foreign-key space isolation (`internal` vs `external`), server-side sorting/filtering, and `JSONB` flexibility (`preferences.granted_permissions`, `custom_fields`) |
-| **Redis 7** | `redis:7-alpine` | **Fast in-memory state with auto-expiry (TTL)** for:<br/>1. `revoked_jti:{jti}` — instant logout token blacklisting<br/>2. `email_dedup:{hash}` — 60s inbound email webhook deduplication<br/>3. `arq:*` — background cron job scheduling | Avoids hitting PostgreSQL on every request just to check logged-out JWTs or temporary webhook locks, and coordinates the ARQ worker queue cleanly |
+| **PostgreSQL 16** | **Permanent, relational data** | Users, dynamic roles, 30 permissions, projects (with `slug` and `space_type`), exclusive modules/categories, tickets, comments, email routes, and the immutable audit log | Guarantees ACID consistency, relational integrity across `internal`/`external` spaces, server-side sorting/filtering, and `JSONB` flexibility for custom ticket fields and per-user permission grants |
+| **Redis 7** | **Short-lived, high-speed state** | 1. `revoked_jti:{jti}` (blacklisted logout tokens until expiry)<br/>2. `email_dedup:{hash}` (60-second webhook deduplication)<br/>3. `arq:*` (background worker queue) | Checking logged-out tokens or 60-second locks in RAM takes sub-millisecond time and auto-expires with TTLs, avoiding extra write/cleanup load on PostgreSQL |
 
 ---
 
-## 5. Security, File Handling & Reporting Tools
+## 4. Security, File Storage & Exports
 
-| Technology | Role in Opsdesk | Where in Repo |
-| :--- | :--- | :--- |
-| **Argon2-cffi** (`>=23.1.0`) | Hashes passwords using **Argon2id** (memory-hard, resistant to GPU/ASIC cracking) | `backend/app/core/security.py` |
-| **PyJWT** (`>=2.10.0`) | Signs and verifies `HS256` `access_token` (`60m`) and `refresh_token` (`7d`) stored in `HttpOnly` cookies | `backend/app/core/security.py`, `backend/app/modules/auth/` |
-| **Evidence Vault + ClamAV** | Rejects dangerous executable MIME types/extensions (`50 MB` max), optionally scans streams via ClamAV (`:3310`), stores files privately in `vault_data`, and issues short-lived HMAC signed download URLs | `backend/app/modules/evidence_vault/router.py`, `compose.yaml` |
-| **OpenPyXL** (`>=3.1.5`) | Exports filtered ticket trackers into styled Excel (`.xlsx`) sheets honoring client-safe columns | `backend/app/modules/tickets/analytics_export_router.py` |
-| **Python `smtplib` / Webhook Dispatcher** | Sends notifications (`smtp`, `gmail`, `office365`, `sendgrid`, `console`, `mock`) and parses inbound email replies with quoted-chain scrubbing | `backend/app/services/email_service.py`, `backend/app/modules/email_ingestion/router.py` |
+- **Password Hashing (`argon2-cffi`):** Hashes every user password using Argon2id, which protects against brute-force and GPU cracking attacks.
+- **Session Management (`PyJWT`):** Issues `HS256`-signed `access_token` (60 min) and `refresh_token` (7 days) tokens stored in `HttpOnly` cookies so JavaScript code cannot read raw credentials.
+- **Evidence Vault & Optional ClamAV:** Restricts attachments to safe MIME types and `50 MB` max size, scans streams with ClamAV when enabled (`CLAMAV_POLICY`), stores binaries outside web-accessible folders, and generates short-lived HMAC-signed download URLs.
+- **Excel Exports (`OpenPyXL`):** Streams live PostgreSQL ticket lists into formatted `.xlsx` spreadsheets, automatically omitting internal-only notes and fields when requested by a Client user.
 
 ---
 
-## 6. Testing, Linting & Deployment
+## 5. Quality Verification & Deployment
 
-| Tool | Role in Opsdesk | Command |
+| Tool | Role | Command |
 | :--- | :--- | :--- |
-| **Oxlint** (`^1.81.0`) | Fast Rust-based static linter checking React hooks, unused vars, and TypeScript rules | `cd frontend && npm run lint` |
-| **Pytest + pytest-asyncio + HTTPX** | Runs async end-to-end API integration tests (`14` test cases) against an isolated `opsdesk_test` DB | `cd backend && pytest tests -v` |
-| **Docker Compose** | Orchestrates `postgres`, `redis`, `backend`, `worker`, `frontend`, and optional `--profile security` (`clamav`) consistently across dev, LAN, and cloud VMs | `docker compose up -d --build` |
+| **Pytest + HTTPX** | Async API integration suite covering auth, space isolation, project slugs, ticketing, and audit recovery (`15` tests) | `cd backend && pytest tests -v` |
+| **Oxlint** | Fast Rust static linter validating React hook rules, imports, and TypeScript hygiene | `cd frontend && npm run lint` |
+| **Docker Compose** | Starts and networks all 5 services (`postgres`, `redis`, `backend`, `worker`, `frontend`) with health checks | `docker compose up -d --build` |

@@ -43,7 +43,7 @@ flowchart LR
 
 | Role Archetype | Dedicated Route | Primary Capabilities | Isolation & Guardrails |
 | :--- | :--- | :--- | :--- |
-| **Admin / Super Admin** | `/admin`, `/people`, `/settings` | Create Internal/External projects, configure per-project modules/categories/alerts via **Manage**, approve pending staff, grant direct space/user overrides, define dynamic roles & reporting hierarchy | Hierarchy rank enforcement (`1–100`); full audit & recovery access |
+| **Admin / Super Admin** | `/admin`, `/projects/:projectSlug`, `/people`, `/settings` | Create Internal/External projects; click any Project card to open its dedicated project workspace (`/projects/:projectSlug`, e.g., `/projects/cag_v2`) in the same page for exclusive **Tickets**, **Project Health**, **Modules & Categories**, **People & Teams**, and **Email Alerts**; approve pending staff & define dynamic RBAC roles | Hierarchy rank enforcement (`1–100`); per-project scoped workspaces replacing unified Admin Tickets / Project Pulse clutter |
 | **Business Support** | `/support`, `/admin`, `/feedback` | Monitor live open/blocked/closed health across projects & teams (**Project Pulse**), write **BS Translated Briefs**, set deadlines/owners, curate client updates | Cross-space visibility; keeps internal engineering briefs hidden from clients |
 | **Developer Teams** | `/dev`, `/feedback` | View assigned projects (plus any Internal/External space grants configured by Super Admin), post internal engineering notes, raise blockers, upload resolution proof, sort & triage **Tickets** | Scoped to assigned projects/teams plus explicit role or per-user space permissions |
 | **Client Stakeholders** | `/client`, `/feedback` | Self-register with instant portal access, submit observations on project-specific modules, track simplified status labels in **My Feedback**, export Excel (`.xlsx`) | Blocked from `internal` spaces, `internal_only` modules, internal comments, and space visibility labels (`Internal`/`External` hidden in Client UI) |
@@ -146,6 +146,7 @@ pytest tests -v
 │       ├── features/
 │       │   ├── people/               # AddUserModal, EditUserAccessModal, AddTeamModal
 │       │   ├── profile/              # ProfileHeaderCard, ProfileDetailsTab, SecurityPreferencesTab, RoleTeamsProjectsTab
+│       │   ├── projects/             # ProjectHealthTab, ProjectTaxonomiesTab, ProjectPeopleTab, ProjectEmailRoutesTab
 │       │   ├── settings/             # WorkflowStatusesTab, RolesMatrixTab, MailboxesTab, AuditAndEmailLogsTab
 │       │   └── tickets/              # TicketSurveyCharts, TicketFilterBar, TicketTable, TicketBulkBar, MeetingNotesModal
 │       ├── lib/                      # GSAP motion hooks & backwards-compatible api.ts barrel

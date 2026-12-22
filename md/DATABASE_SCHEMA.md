@@ -95,6 +95,7 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PK` | Project identifier |
 | `code` | `VARCHAR(24)` | `UNIQUE, NOT NULL, INDEX` | Short prefix e.g. `CAG`, `DSA` |
+| `slug` | `VARCHAR(160)` | `UNIQUE, NOT NULL, INDEX` | URL slug derived from `name` e.g. `cag_v2`, `dsa_v1` |
 | `name` | `VARCHAR(140)` | `NOT NULL` | Project title e.g. `CAG_v2` |
 | `space_type` | `VARCHAR(24)` | `NOT NULL, default='external', INDEX` | `internal` \| `external` |
 | `client_org_name` | `VARCHAR(140)` | `NULL` | Client organization label |
