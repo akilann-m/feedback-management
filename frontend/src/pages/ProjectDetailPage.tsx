@@ -104,6 +104,9 @@ export const ProjectDetailPage: React.FC<Props> = ({ onSelectTicket, onRaiseForP
             >
               <ArrowLeft size={13} /> Projects
             </button>
+            <span className="badge badge-medium font-mono" style={{ fontSize: '11px' }}>
+              Flag {project.project_flag}
+            </span>
             <span className="font-mono" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>
               {project.code}
             </span>

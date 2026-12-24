@@ -7,6 +7,7 @@ import { useStaggerEntrance } from '../lib/motion';
 
 interface HubProjectCard {
   id: string;
+  project_flag: number;
   code: string;
   slug: string;
   name: string;
@@ -82,6 +83,7 @@ export const BusinessSupportHubPage: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <span className="badge badge-medium font-mono" style={{ fontSize: '10.5px' }}>Flag {p.project_flag}</span>
                   <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
                   <span className={`badge ${p.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>
                     {p.space_type.toUpperCase()}

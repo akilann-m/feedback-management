@@ -120,7 +120,8 @@ export const AdminConsolePage: React.FC<{ onSelectTicket?: (id: string) => void 
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                    <span className="badge badge-medium font-mono" style={{ fontSize: '10.5px' }}>Flag {p.project_flag}</span>
                     <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
                     {p.space_type && (
                       <span className={`badge ${p.space_type === 'external' ? 'badge-progress' : 'badge-medium'}`}>

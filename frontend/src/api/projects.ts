@@ -4,6 +4,7 @@ export type SpaceType = 'internal' | 'external';
 
 export interface ProjectItem {
   id: string;
+  project_flag: number;
   code: string;
   slug: string;
   name: string;

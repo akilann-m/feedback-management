@@ -51,7 +51,10 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
           {projects.map((p) => (
             <div key={p.id} className="ops-card ops-card-lift dev-anim" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span className="badge badge-medium font-mono" style={{ fontSize: '10.5px' }}>Flag {p.project_flag}</span>
+                  <span className="font-mono" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--primary)' }}>{p.code}</span>
+                </div>
                 {p.space_type && (
                   <span className={`badge ${p.space_type === 'internal' ? 'badge-medium' : 'badge-progress'}`}>
                     {p.space_type.toUpperCase()}

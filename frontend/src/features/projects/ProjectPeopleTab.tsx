@@ -64,12 +64,14 @@ export const ProjectPeopleTab: React.FC<Props> = ({ project, onUpdated, onFlash 
     setAssignUserId('');
     setAssignRoleOverrideId('');
     await refetchMembers();
+    await queryClient.invalidateQueries({ queryKey: ['rbac-users'] });
     onFlash('User assigned');
   };
 
   const handleRemoveUser = async (userId: string) => {
     await apiFetch(`/projects/${project.id}/members/${userId}`, { method: 'DELETE' });
     await refetchMembers();
+    await queryClient.invalidateQueries({ queryKey: ['rbac-users'] });
     onFlash('User removed');
   };
 
@@ -85,6 +87,8 @@ export const ProjectPeopleTab: React.FC<Props> = ({ project, onUpdated, onFlash 
     await refetchTeams();
     await onUpdated();
     await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    await queryClient.invalidateQueries({ queryKey: ['rbac-users'] });
+    await queryClient.invalidateQueries({ queryKey: ['rbac-teams'] });
     onFlash('Team added to project');
   };
 
@@ -94,6 +98,8 @@ export const ProjectPeopleTab: React.FC<Props> = ({ project, onUpdated, onFlash 
     await refetchTeams();
     await onUpdated();
     await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    await queryClient.invalidateQueries({ queryKey: ['rbac-users'] });
+    await queryClient.invalidateQueries({ queryKey: ['rbac-teams'] });
     onFlash('Team removed from project');
   };
 

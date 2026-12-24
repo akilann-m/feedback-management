@@ -8,6 +8,7 @@ export interface UserRow {
   reports_to_name?: string | null;
   active_tickets: number;
   is_active: boolean;
+  project_flags?: number[];
   granted_permissions?: string[];
   role: { id: string; slug: string; name: string; dashboard_archetype: string };
 }
@@ -16,6 +17,9 @@ export interface TeamRow {
   id: string;
   name: string;
   team_type: string;
+  description?: string | null;
+  lead_user_id?: string | null;
+  project_flags?: number[];
   members: Array<{ user_id: string; name: string; team_role: string }>;
 }
 

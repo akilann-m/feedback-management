@@ -34,6 +34,7 @@ export interface UserProfile {
       status_note?: string;
     };
   };
+  project_flags?: number[];
   role: RoleSummary;
   permissions: string[];
   teams: Array<{ id: string; name: string; team_type: string; team_role: string }>;

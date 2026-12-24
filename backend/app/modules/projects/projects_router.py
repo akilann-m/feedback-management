@@ -31,6 +31,7 @@ from app.models import (
     WorkflowStatus,
 )
 from app.services.audit_service import record_audit
+from app.services.project_flag_service import sync_project_flag_sequence, sync_project_flags
 
 from .schemas import AssignMemberPayload, AssignTeamPayload, ProjectCreate, ProjectUpdate
 from .serializers import (
@@ -53,7 +54,7 @@ async def list_projects(
     stmt = await get_accessible_projects_query(db, user)
     if space_type:
         stmt = stmt.where(Project.space_type == space_type)
-    stmt = stmt.order_by(Project.space_type.asc(), Project.name.asc())
+    stmt = stmt.order_by(Project.project_flag.asc(), Project.space_type.asc(), Project.name.asc())
     projects = (await db.execute(stmt)).scalars().all()
 
     proj_ids = [p.id for p in projects]
@@ -100,6 +101,7 @@ async def list_projects(
         "data": [
             {
                 "id": str(p.id),
+                "project_flag": p.project_flag,
                 "code": p.code,
                 "slug": p.slug,
                 "name": p.name,
@@ -129,6 +131,17 @@ async def create_project(
     if dup.scalar_one_or_none():
         raise HTTPException(status_code=400, detail=f"Project code '{clean_code}' already exists")
 
+    if payload.project_flag is not None:
+        dup_flag = (
+            await db.execute(select(Project.id).where(Project.project_flag == payload.project_flag))
+        ).scalar_one_or_none()
+        if dup_flag:
+            raise HTTPException(status_code=400, detail=f"Project flag '{payload.project_flag}' is already in use")
+
+    proj_kwargs: Dict[str, object] = {}
+    if payload.project_flag is not None:
+        proj_kwargs["project_flag"] = payload.project_flag
+
     proj = Project(
         code=clean_code,
         slug=await generate_unique_project_slug(db, payload.name),
@@ -142,12 +155,17 @@ async def create_project(
             "sla_minutes": sanitize_sla_minutes(payload.sla_minutes),
         },
         created_by_id=actor.id,
+        **proj_kwargs,
     )
     db.add(proj)
     await db.flush()
+    if payload.project_flag is not None:
+        await sync_project_flag_sequence(db)
 
     for tid in payload.team_ids:
         db.add(ProjectTeam(project_id=proj.id, team_id=tid, assigned_by_id=actor.id))
+    if payload.team_ids:
+        await sync_project_flags(db)
 
     for idx, mod_name in enumerate(payload.initial_modules, start=1):
         if mod_name.strip():
@@ -165,10 +183,19 @@ async def create_project(
         entity_type="project",
         entity_id=str(proj.id),
         project_id=proj.id,
-        what_changed=f"Created {proj.space_type} project '{proj.name}' ({proj.code})",
+        what_changed=f"Created {proj.space_type} project '{proj.name}' ({proj.code}, flag={proj.project_flag})",
     )
     await db.commit()
-    return {"status": "success", "project": {"id": str(proj.id), "code": proj.code, "slug": proj.slug, "name": proj.name}}
+    return {
+        "status": "success",
+        "project": {
+            "id": str(proj.id),
+            "project_flag": proj.project_flag,
+            "code": proj.code,
+            "slug": proj.slug,
+            "name": proj.name,
+        },
+    }
 
 
 @router.get("/projects/{project_id}")
@@ -237,6 +264,7 @@ async def get_project(
     return {
         "project": {
             "id": str(proj.id),
+            "project_flag": proj.project_flag,
             "code": proj.code,
             "slug": proj.slug,
             "name": proj.name,
@@ -277,6 +305,18 @@ async def update_project(
         proj.status = payload.status
     if payload.health_summary is not None:
         proj.health_summary = payload.health_summary
+    if payload.project_flag is not None and payload.project_flag != proj.project_flag:
+        dup_flag = (
+            await db.execute(
+                select(Project.id).where(Project.project_flag == payload.project_flag, Project.id != proj.id)
+            )
+        ).scalar_one_or_none()
+        if dup_flag:
+            raise HTTPException(status_code=400, detail=f"Project flag '{payload.project_flag}' is already in use")
+        proj.project_flag = payload.project_flag
+        await db.flush()
+        await sync_project_flag_sequence(db)
+        await sync_project_flags(db)
     if payload.custom_settings is not None:
         merged = dict(proj.custom_settings or {})
         merged.update(payload.custom_settings)
@@ -296,7 +336,16 @@ async def update_project(
         what_changed=f"Updated project '{proj.name}' settings/health summary",
     )
     await db.commit()
-    return {"status": "success", "project": {"id": str(proj.id), "code": proj.code, "slug": proj.slug, "name": proj.name}}
+    return {
+        "status": "success",
+        "project": {
+            "id": str(proj.id),
+            "project_flag": proj.project_flag,
+            "code": proj.code,
+            "slug": proj.slug,
+            "name": proj.name,
+        },
+    }
 
 
 @router.delete("/projects/{project_id}")
@@ -321,6 +370,7 @@ async def delete_project(
         what_changed=f"Deleted project '{pname}' ({pcode})",
     )
     await db.delete(proj)
+    await sync_project_flags(db)
     await db.commit()
     return {"status": "success"}
 
@@ -345,6 +395,7 @@ async def assign_team_to_project(
     )
     if not dup.scalar_one_or_none():
         db.add(ProjectTeam(project_id=proj.id, team_id=team.id, assigned_by_id=user.id))
+        await sync_project_flags(db)
         await record_audit(
             db,
             actor=user,
@@ -374,6 +425,7 @@ async def remove_team_from_project(
     pt = res.scalar_one_or_none()
     if pt:
         await db.delete(pt)
+        await sync_project_flags(db)
         await record_audit(
             db,
             actor=user,
@@ -499,6 +551,7 @@ async def assign_member_to_project(
             )
         )
 
+    await sync_project_flags(db)
     await record_audit(
         db,
         actor=user,
@@ -532,6 +585,7 @@ async def remove_member_from_project(
     ).scalar_one_or_none()
     if existing:
         await db.delete(existing)
+        await sync_project_flags(db)
         await record_audit(
             db,
             actor=user,

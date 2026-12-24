@@ -1,21 +1,24 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, Users, Settings2, Trash2 } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { Edit3, Settings2, Trash2, UserPlus, Users } from 'lucide-react';
+import { apiFetch, ProjectItem } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance, useTabPanelTransition } from '../lib/motion';
 import type { PermissionOption, RoleOption, TeamRow, UserRow } from '../features/people/types';
 import { AddUserModal } from '../features/people/AddUserModal';
 import { EditUserAccessModal } from '../features/people/EditUserAccessModal';
 import { AddTeamModal } from '../features/people/AddTeamModal';
+import { EditTeamModal } from '../features/people/EditTeamModal';
 
 export const PeopleAndTeamsPage: React.FC = () => {
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'users' | 'teams'>('users');
+  const [projectFlagFilter, setProjectFlagFilter] = useState<string>('all');
   const [showAddUser, setShowAddUser] = useState(false);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+  const [editingTeam, setEditingTeam] = useState<TeamRow | null>(null);
   const [msg, setMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
@@ -26,6 +29,10 @@ export const PeopleAndTeamsPage: React.FC = () => {
   const { data: teamsRes, refetch: refetchTeams } = useQuery({
     queryKey: ['rbac-teams'],
     queryFn: () => apiFetch<{ data: TeamRow[] }>('/rbac/teams'),
+  });
+  const { data: projectsRes } = useQuery({
+    queryKey: ['projects', 'flags-ref'],
+    queryFn: () => apiFetch<{ data: ProjectItem[] }>('/projects'),
   });
   const { data: rolesRes } = useQuery({
     queryKey: ['rbac-roles'],
@@ -38,6 +45,17 @@ export const PeopleAndTeamsPage: React.FC = () => {
 
   const users = usersRes?.data || [];
   const teams = teamsRes?.data || [];
+  const projects = projectsRes?.data || [];
+  const projectByFlag = new Map(projects.map((p) => [p.project_flag, p]));
+  const selectedFlag = projectFlagFilter === 'all' ? null : Number(projectFlagFilter);
+  const filteredUsers = selectedFlag === null
+    ? users
+    : users.filter((u) => (u.project_flags || []).includes(selectedFlag));
+  const filteredTeams = selectedFlag === null
+    ? teams
+    : teams.filter((t) => (t.project_flags || []).includes(selectedFlag));
+  const staffList = users.filter((u) => u.is_active && u.role.dashboard_archetype !== 'client');
+  const userNameMap = new Map(users.map((u) => [u.id, u.name]));
   const roles = rolesRes?.data || [];
   const pendingUsers = users.filter((u) => !u.is_active);
   const animRef = useStaggerEntrance('.ppl-anim', []);
@@ -72,6 +90,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
     try {
       await apiFetch(`/rbac/teams/${t.id}`, { method: 'DELETE' });
       await refetchTeams();
+      await refetchUsers();
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       setMsg(`Deleted team '${t.name}'.`);
     } catch (err) {
@@ -97,12 +116,27 @@ export const PeopleAndTeamsPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {projects.length > 0 && (
+            <select
+              value={projectFlagFilter}
+              onChange={(e) => setProjectFlagFilter(e.target.value)}
+              aria-label="Filter by Project Flag"
+              style={{ height: '36px', padding: '0 10px', fontSize: '12.5px' }}
+            >
+              <option value="all">All Project Flags</option>
+              {projects.map((p) => (
+                <option key={p.id} value={String(p.project_flag)}>
+                  Flag {p.project_flag} — {p.name} ({p.code})
+                </option>
+              ))}
+            </select>
+          )}
           <div className="ops-tabs">
             <button type="button" onClick={() => setTab('users')} className={`ops-tab ${tab === 'users' ? 'active' : ''}`}>
-              Users ({users.length})
+              Users ({filteredUsers.length})
             </button>
             <button type="button" onClick={() => setTab('teams')} className={`ops-tab ${tab === 'teams' ? 'active' : ''}`}>
-              <Users size={14} /> Teams ({teams.length})
+              <Users size={14} /> Teams ({filteredTeams.length})
             </button>
           </div>
           <button
@@ -178,6 +212,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
                 <th>User ID</th>
                 <th>Email</th>
                 <th>Role</th>
+                <th>Project Flags</th>
                 <th>Seniority</th>
                 <th>Reports To</th>
                 <th>Status</th>
@@ -186,7 +221,14 @@ export const PeopleAndTeamsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-subtle)' }}>
+                    No users match this project flag filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((u) => (
                 <tr key={u.id}>
                   <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{u.name}</td>
                   <td className="font-mono" style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
@@ -199,6 +241,27 @@ export const PeopleAndTeamsPage: React.FC = () => {
                       <div style={{ fontSize: '10.5px', color: 'var(--primary)', marginTop: '3px', whiteSpace: 'nowrap' }}>
                         +{u.granted_permissions?.length} direct grant(s)
                       </div>
+                    )}
+                  </td>
+                  <td>
+                    {u.project_flags && u.project_flags.length > 0 ? (
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                        {u.project_flags.map((flag) => {
+                          const proj = projectByFlag.get(flag);
+                          return (
+                            <span
+                              key={flag}
+                              title={proj ? `Flag ${flag}: ${proj.name} (${proj.code})` : `Project Flag ${flag}`}
+                              className="badge badge-medium font-mono"
+                              style={{ fontSize: '10.5px' }}
+                            >
+                              #{flag}{proj ? ` ${proj.code}` : ''}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span style={{ color: 'var(--text-subtle)' }}>—</span>
                     )}
                   </td>
                   <td style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{u.seniority}</td>
@@ -245,7 +308,8 @@ export const PeopleAndTeamsPage: React.FC = () => {
                     )}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
@@ -256,27 +320,67 @@ export const PeopleAndTeamsPage: React.FC = () => {
               <tr>
                 <th>Team Name</th>
                 <th>Type</th>
+                <th>Project Flags</th>
+                <th>Lead</th>
                 <th>Members</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {teams.length === 0 ? (
+              {filteredTeams.length === 0 ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-subtle)' }}>
-                    No teams created yet.
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-subtle)' }}>
+                    {teams.length === 0 ? 'No teams created yet.' : 'No teams match this project flag filter.'}
                   </td>
                 </tr>
               ) : (
-                teams.map((t) => (
+                filteredTeams.map((t) => (
                   <tr key={t.id}>
-                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{t.name}</td>
+                    <td>
+                      <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{t.name}</div>
+                      {t.description && (
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-subtle)', marginTop: '2px' }}>{t.description}</div>
+                      )}
+                    </td>
                     <td>
                       <span className="badge badge-medium">{t.team_type}</span>
+                    </td>
+                    <td>
+                      {t.project_flags && t.project_flags.length > 0 ? (
+                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                          {t.project_flags.map((flag) => {
+                            const proj = projectByFlag.get(flag);
+                            return (
+                              <span
+                                key={flag}
+                                title={proj ? `Flag ${flag}: ${proj.name} (${proj.code})` : `Project Flag ${flag}`}
+                                className="badge badge-progress font-mono"
+                                style={{ fontSize: '10.5px' }}
+                              >
+                                #{flag}{proj ? ` ${proj.code}` : ''}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--text-subtle)' }}>—</span>
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {(t.lead_user_id && userNameMap.get(t.lead_user_id)) || '—'}
                     </td>
                     <td>{t.members.map((m) => m.name).join(', ') || '—'}</td>
                     <td style={{ textAlign: 'right' }}>
                       <div className="ops-table-actions">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTeam(t)}
+                          title={`Edit ${t.name}`}
+                          className="btn-secondary"
+                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                        >
+                          <Edit3 size={12} /> Edit
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteTeam(t)}
@@ -300,7 +404,7 @@ export const PeopleAndTeamsPage: React.FC = () => {
       {showAddUser && (
         <AddUserModal
           roles={roles}
-          managers={users.filter((u) => u.is_active && u.role.dashboard_archetype !== 'client')}
+          managers={staffList}
           onClose={() => setShowAddUser(false)}
           onCreated={async () => {
             await refetchUsers();
@@ -312,12 +416,30 @@ export const PeopleAndTeamsPage: React.FC = () => {
 
       {showAddTeam && (
         <AddTeamModal
-          staff={users.filter((u) => u.is_active && u.role.dashboard_archetype !== 'client')}
+          staff={staffList}
           onClose={() => setShowAddTeam(false)}
           onCreated={async () => {
             await refetchTeams();
+            await refetchUsers();
+            await queryClient.invalidateQueries({ queryKey: ['projects'] });
             setShowAddTeam(false);
             setMsg('Team created.');
+          }}
+        />
+      )}
+
+      {editingTeam && (
+        <EditTeamModal
+          team={editingTeam}
+          staff={staffList}
+          onClose={() => setEditingTeam(null)}
+          onSaved={async () => {
+            await refetchTeams();
+            await refetchUsers();
+            await queryClient.invalidateQueries({ queryKey: ['projects'] });
+            const savedName = editingTeam.name;
+            setEditingTeam(null);
+            setMsg(`Updated team '${savedName}'.`);
           }}
         />
       )}

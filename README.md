@@ -65,20 +65,28 @@ flowchart LR
 
 ## Documentation Hub (`/md`)
 
+Documentation is organized into two folders: **Developer & Technical Docs** ([`md/developers/`](md/developers/README.md)) and **Client & Stakeholder Docs** ([`md/clients/`](md/clients/README.md)).
+
+### For Developers, Architects & Operations ([`md/developers/`](md/developers/))
 | Document | Audience | Description | Link |
 | :--- | :--- | :--- | :--- |
-| **Database Schema & Mapping** | Devs, DBAs, Architects | All 21 PostgreSQL tables, column types, FKs, Redis keys, and Pydantic API schemas | [md/DATABASE_SCHEMA.md](md/DATABASE_SCHEMA.md) |
-| **Tech Stack & Roles** | Leadership, Devs, Architects | Every frontend, backend, database, security & DevOps tool and its exact role | [md/TECH_STACK.md](md/TECH_STACK.md) |
-| **System Architecture** | Architects, Tech Leads | Stack breakdown, modular backend/frontend layout, security & concurrency model | [md/ARCHITECTURE.md](md/ARCHITECTURE.md) |
-| **Developer Onboarding Guide** | Engineers | Local setup, tests, parallel module ownership map & coding guardrails | [md/DEVELOPER_GUIDE.md](md/DEVELOPER_GUIDE.md) |
-| **DevOps & Deployment Guide** | DevOps, SRE | Docker Compose topology, `.env` config, ClamAV profile, backups & scaling | [md/DEVOPS_DEPLOYMENT.md](md/DEVOPS_DEPLOYMENT.md) |
-| **Internal Operations Playbook** | Business Support, Devs, QA | Triage workflow, BS Translated Briefs, status flags, blockers & meetings | [md/INTERNAL_OPERATIONS_PLAYBOOK.md](md/INTERNAL_OPERATIONS_PLAYBOOK.md) |
-| **Admin & Manager Governance** | Managers, Admins, Super Admins | Internal/External spaces, custom roles matrix, direct overrides & audit recovery | [md/ADMIN_GOVERNANCE_GUIDE.md](md/ADMIN_GOVERNANCE_GUIDE.md) |
-| **Client User Guide** | Client Stakeholders, SPOCs | Registration, raising feedback, client status labels, sorting & Excel exports | [md/CLIENT_USER_GUIDE.md](md/CLIENT_USER_GUIDE.md) |
-| **Project Flow** | All Stakeholders | End-to-end onboarding, ticket lifecycle, status flags, and email ingestion | [md/PROJECT_FLOW.md](md/PROJECT_FLOW.md) |
-| **Target Audience** | Product, Leadership | Internal/External spaces, stakeholder personas, and dynamic role hierarchy | [md/TARGET_AUDIENCE.md](md/TARGET_AUDIENCE.md) |
-| **BRD** | Business Sponsors, PMs | Business objectives, problem statement, scope boundaries, and governance | [md/BRD.md](md/BRD.md) |
-| **FRD** | Engineering, QA, PMs | Detailed functional specifications (`FR-1` through `FR-6`) across all modules | [md/FRD.md](md/FRD.md) |
+| **Database Schema & Migrations** | Devs, DBAs, Architects | All 21 PostgreSQL tables, Alembic migration changelog, pool/TTL settings & Redis wiring | [md/developers/DATABASE_SCHEMA.md](md/developers/DATABASE_SCHEMA.md) |
+| **Tech Stack & Roles** | Leadership, Devs, Architects | Every frontend, backend, database, security & DevOps tool and its exact role | [md/developers/TECH_STACK.md](md/developers/TECH_STACK.md) |
+| **System Architecture** | Architects, Tech Leads | Stack breakdown, modular backend/frontend layout, security & concurrency model | [md/developers/ARCHITECTURE.md](md/developers/ARCHITECTURE.md) |
+| **Developer Onboarding Guide** | Engineers | Local setup, tests, parallel module ownership map & coding guardrails | [md/developers/DEVELOPER_GUIDE.md](md/developers/DEVELOPER_GUIDE.md) |
+| **DevOps & Deployment Guide** | DevOps, SRE | Docker Compose topology, `.env` config, pooling, backups & scaling | [md/developers/DEVOPS_DEPLOYMENT.md](md/developers/DEVOPS_DEPLOYMENT.md) |
+| **Internal Operations Playbook** | Business Support, Devs, QA | Triage workflow, BS Translated Briefs, SLA alerts, blockers & meetings | [md/developers/INTERNAL_OPERATIONS_PLAYBOOK.md](md/developers/INTERNAL_OPERATIONS_PLAYBOOK.md) |
+| **Admin & Manager Governance** | Managers, Admins, Super Admins | Internal/External spaces, custom roles matrix, SLA timers & audit recovery | [md/developers/ADMIN_GOVERNANCE_GUIDE.md](md/developers/ADMIN_GOVERNANCE_GUIDE.md) |
+| **FRD** | Engineering, QA, PMs | Detailed functional specifications (`FR-1` through `FR-6`) | [md/developers/FRD.md](md/developers/FRD.md) |
+| **Security & Feature Evaluation** | Tech Leads, Admins | Review of external branch fixes (required vs. optional/deferred changes) | [md/developers/SECURITY_AND_FEATURE_EVALUATION_REPORT.md](md/developers/SECURITY_AND_FEATURE_EVALUATION_REPORT.md) |
+
+### For Clients & Stakeholders ([`md/clients/`](md/clients/))
+| Document | Audience | Description | Link |
+| :--- | :--- | :--- | :--- |
+| **Client User Guide** | Client Stakeholders, SPOCs | Registration, raising feedback, client status labels, sorting & Excel exports | [md/clients/CLIENT_USER_GUIDE.md](md/clients/CLIENT_USER_GUIDE.md) |
+| **Project Flow** | All Stakeholders, Faculty | End-to-end onboarding, ticket lifecycle, SLA rules, and role workflows | [md/clients/PROJECT_FLOW.md](md/clients/PROJECT_FLOW.md) |
+| **Target Audience** | Product, Leadership | Internal/External spaces, stakeholder personas, and dynamic role hierarchy | [md/clients/TARGET_AUDIENCE.md](md/clients/TARGET_AUDIENCE.md) |
+| **BRD** | Business Sponsors, PMs | Business objectives, problem statement, scope boundaries, and governance | [md/clients/BRD.md](md/clients/BRD.md) |
 
 ---
 
@@ -151,7 +159,9 @@ pytest tests -v
 │       │   └── tickets/              # TicketSurveyCharts, TicketFilterBar, TicketTable, TicketBulkBar, MeetingNotesModal
 │       ├── lib/                      # GSAP motion hooks & backwards-compatible api.ts barrel
 │       └── pages/                    # Thin route pages composing domain features
-├── md/                               # Architecture, Flow, Target Audience, BRD, FRD & taxonomy specs
+├── md/
+│   ├── developers/                   # Architecture, DB Schema, Tech Stack, DevOps, Governance, FRD & Security Report
+│   └── clients/                      # Client User Guide, Project Flow, Target Audience & BRD
 ├── compose.yaml                      # PostgreSQL 16, Redis 7, Backend, Worker & Frontend stack
 └── README.md
 ```

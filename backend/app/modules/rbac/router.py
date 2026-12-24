@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.modules.auth.router import _clean_username, _generate_unique_username
 from app.services.audit_service import record_audit
+from app.services.project_flag_service import sync_project_flags
 
 router = APIRouter(prefix="/rbac", tags=["Dynamic RBAC, Users & Teams"])
 
@@ -84,6 +85,14 @@ class TeamCreate(BaseModel):
     description: Optional[str] = None
     lead_user_id: Optional[uuid.UUID] = None
     member_user_ids: List[uuid.UUID] = Field(default_factory=list)
+
+
+class TeamUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=120)
+    team_type: Optional[str] = Field(None, pattern="^(developer|business_support|admin|qa|mixed)$")
+    description: Optional[str] = None
+    lead_user_id: Optional[uuid.UUID] = None
+    member_user_ids: Optional[List[uuid.UUID]] = None
 
 
 class TeamMembersUpdate(BaseModel):
@@ -255,6 +264,7 @@ async def list_users(
     archetype: Optional[str] = Query(None),
     exclude_archetype: Optional[str] = Query(None),
     eligible_for_project_id: Optional[uuid.UUID] = Query(None),
+    project_flag: Optional[int] = Query(None, ge=1),
     include_inactive: bool = Query(False),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -270,6 +280,8 @@ async def list_users(
         proj = (await db.execute(select(Project).where(Project.id == eligible_for_project_id))).scalar_one_or_none()
         if proj and proj.space_type == "internal":
             stmt = stmt.where(Role.dashboard_archetype != "client")
+    if project_flag is not None:
+        stmt = stmt.where(User.project_flags.contains([project_flag]))
     stmt = stmt.order_by(Role.hierarchy_rank.desc(), User.name.asc())
     users = (await db.execute(stmt)).scalars().all()
 
@@ -301,6 +313,7 @@ async def list_users(
                 "backup_assignee_name": user_name_map.get(u.backup_assignee_id) if u.backup_assignee_id else None,
                 "active_tickets": counts.get(u.id, 0),
                 "is_active": u.is_active,
+                "project_flags": list(u.project_flags or []),
                 "granted_permissions": list((u.preferences or {}).get("granted_permissions") or []),
                 "role": {
                     "id": str(u.role.id),
@@ -467,6 +480,7 @@ async def delete_user(
 @router.get("/teams")
 async def list_teams(
     exclude_project_id: Optional[uuid.UUID] = Query(None),
+    project_flag: Optional[int] = Query(None, ge=1),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -474,6 +488,8 @@ async def list_teams(
     if exclude_project_id:
         assigned_sq = select(ProjectTeam.team_id).where(ProjectTeam.project_id == exclude_project_id)
         stmt = stmt.where(Team.id.not_in(assigned_sq))
+    if project_flag is not None:
+        stmt = stmt.where(Team.project_flags.contains([project_flag]))
     res = await db.execute(stmt.order_by(Team.name.asc()))
     teams = res.scalars().all()
     return {
@@ -484,6 +500,7 @@ async def list_teams(
                 "team_type": t.team_type,
                 "description": t.description,
                 "lead_user_id": str(t.lead_user_id) if t.lead_user_id else None,
+                "project_flags": list(t.project_flags or []),
                 "members": [
                     {
                         "user_id": str(m.user_id),
@@ -508,14 +525,15 @@ async def create_team(
     actor: User = Depends(require_permission("team:manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    dup = await db.execute(select(Team).where(Team.name == payload.name.strip()))
+    clean_name = payload.name.strip()
+    dup = await db.execute(select(Team).where(func.lower(Team.name) == clean_name.lower()))
     if dup.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Team name already exists")
 
     team = Team(
-        name=payload.name.strip(),
+        name=clean_name,
         team_type=payload.team_type,
-        description=payload.description,
+        description=payload.description.strip() if payload.description else None,
         lead_user_id=payload.lead_user_id,
     )
     db.add(team)
@@ -533,6 +551,7 @@ async def create_team(
             )
         )
 
+    await sync_project_flags(db)
     await record_audit(
         db,
         actor=actor,
@@ -540,6 +559,86 @@ async def create_team(
         entity_type="team",
         entity_id=str(team.id),
         what_changed=f"Created {team.team_type} team '{team.name}' with {len(member_ids)} members",
+    )
+    await db.commit()
+    return {"status": "success", "team_id": str(team.id)}
+
+
+@router.patch("/teams/{team_id}")
+async def update_team(
+    team_id: uuid.UUID,
+    payload: TeamUpdate,
+    actor: User = Depends(require_permission("team:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(select(Team).where(Team.id == team_id))
+    team = res.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    if payload.name is not None:
+        clean_name = payload.name.strip()
+        if len(clean_name) < 2:
+            raise HTTPException(status_code=400, detail="Team name must be at least 2 characters")
+        dup = (
+            await db.execute(
+                select(Team.id).where(func.lower(Team.name) == clean_name.lower(), Team.id != team.id)
+            )
+        ).scalar_one_or_none()
+        if dup:
+            raise HTTPException(status_code=400, detail="Team name already exists")
+        team.name = clean_name
+
+    if payload.team_type is not None:
+        team.team_type = payload.team_type
+
+    if "description" in payload.model_fields_set:
+        team.description = payload.description.strip() if payload.description else None
+
+    if "lead_user_id" in payload.model_fields_set:
+        if payload.lead_user_id is not None:
+            lead_exists = (
+                await db.execute(select(User.id).where(User.id == payload.lead_user_id))
+            ).scalar_one_or_none()
+            if not lead_exists:
+                raise HTTPException(status_code=404, detail="Selected team lead was not found")
+        team.lead_user_id = payload.lead_user_id
+
+    if payload.member_user_ids is not None or "lead_user_id" in payload.model_fields_set:
+        member_ids = (
+            set(payload.member_user_ids)
+            if payload.member_user_ids is not None
+            else {m.user_id for m in team.memberships}
+        )
+        if team.lead_user_id:
+            member_ids.add(team.lead_user_id)
+        if member_ids:
+            valid_ids = set(
+                (await db.execute(select(User.id).where(User.id.in_(member_ids)))).scalars().all()
+            )
+            missing = member_ids - valid_ids
+            if missing:
+                raise HTTPException(status_code=404, detail="One or more selected team members were not found")
+
+        team.memberships.clear()
+        await db.flush()
+        for uid in member_ids:
+            team.memberships.append(
+                TeamMembership(
+                    team_id=team.id,
+                    user_id=uid,
+                    team_role="lead" if uid == team.lead_user_id else "member",
+                )
+            )
+
+    await sync_project_flags(db)
+    await record_audit(
+        db,
+        actor=actor,
+        action="team.updated",
+        entity_type="team",
+        entity_id=str(team.id),
+        what_changed=f"Updated team '{team.name}' ({team.team_type}, {len(team.memberships)} members)",
     )
     await db.commit()
     return {"status": "success", "team_id": str(team.id)}
@@ -575,6 +674,7 @@ async def replace_team_members(
             )
         )
 
+    await sync_project_flags(db)
     await record_audit(
         db,
         actor=actor,
@@ -599,6 +699,7 @@ async def delete_team(
 
     tname = team.name
     await db.delete(team)
+    await sync_project_flags(db)
     await record_audit(
         db,
         actor=actor,
