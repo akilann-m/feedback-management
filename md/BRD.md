@@ -42,7 +42,7 @@ Organizations managing simultaneous **external client deliveries** and **interna
 - Project Pulse hub (`/support`) showing portfolio metrics, project health table, and developer team/staff workload.
 - Survey analytics charts (`Recharts`), Excel exports (`.xlsx`), and project meeting notes linked to tickets.
 - Module-level email routing (`To`/`CC`), deterministic inbound email webhook ingestion, and outbound delivery logs/retries.
-- Private Evidence Vault with MIME validation, signed download URLs, and optional ClamAV scanning.
+- Private Evidence Vault with magic-byte MIME validation and HMAC-signed download URLs.
 - Audit log viewer, ID tracing, CSV export, and soft-delete ticket recovery.
 
 ### Out of Scope / Deferred

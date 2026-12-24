@@ -17,7 +17,6 @@ flowchart LR
     Worker["ARQ Background Worker<br/>(Auto-Close Cron & Jobs)"] --> PG
     Worker --> Redis
     API -->|Private Binary Files| Vault[("Evidence Vault Volume<br/>Signed File Tokens")]
-    API -.->|Optional Clamd Stream| ClamAV["ClamAV Scanner<br/>(Security Profile :3310)"]
 ```
 
 - **Same-Origin Gateway:** Nginx handles both static asset delivery and `/api/v1/*` API proxying on port `5173`. Because the UI and API share one origin, `HttpOnly` JWT cookies work directly across localhost and LAN testing (`10.x.x.x` / `192.168.x.x`).
@@ -34,7 +33,7 @@ backend/app/
 ├── main.py                  # FastAPI bootstrap, lifespan seeding, CORS & security headers
 ├── worker.py                # ARQ worker running auto_close_released_tickets every 15 mins
 ├── core/
-│   ├── config.py            # Environment settings (DB, Redis, JWT secrets, SMTP, ClamAV)
+│   ├── config.py            # Environment settings (DB pool/TTL, Redis, JWT secrets, SMTP)
 │   ├── deps.py              # Current user auth, dynamic RBAC evaluation & hierarchy checks
 │   ├── sanitizer.py         # Text sanitization & inbound email quoted-reply cleanup
 │   └── security.py          # Argon2 hashing, JWT tokens, signed vault URLs & Redis pool
@@ -56,7 +55,7 @@ backend/app/
     ├── tickets/             # /tickets/meta, /tickets/survey-charts, /tickets/export.xlsx, ticket CRUD, comments & meetings
     ├── email_ingestion/     # Inbound email webhook with Redis deduplication
     ├── email_notifications/ # Module email routing rules, source mailboxes & delivery logs
-    ├── evidence_vault/      # Attachment uploads, MIME/ClamAV checks & signed file downloads
+    ├── evidence_vault/      # Attachment uploads, magic-byte MIME validation & signed downloads
     └── audit_logging/       # Audit filter/trace queries, CSV export & soft-delete recovery
 ```
 

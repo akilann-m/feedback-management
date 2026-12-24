@@ -62,7 +62,7 @@ Large routers are split into focused files with a barrel `router.py`:
 | **Other Domains** | `rbac/router.py` | Dynamic roles, 30 permissions, user `granted_permissions` & teams |
 | | `email_ingestion/router.py` | Inbound email webhook & thread matcher |
 | | `email_notifications/router.py` | Per-project email routes, source mailboxes, delivery logs & retries |
-| | `evidence_vault/router.py` | File upload validation, ClamAV scan, HMAC signed downloads |
+| | `evidence_vault/router.py` | File upload magic-byte MIME validation, HMAC signed downloads |
 | | `audit_logging/router.py` | Audit search, ID tracing, hash verification, CSV export & soft-delete recovery |
 
 ### Frontend (`frontend/src/`)

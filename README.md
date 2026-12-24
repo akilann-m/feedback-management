@@ -34,7 +34,7 @@ flowchart LR
     Dev --> API
     Client --> API
     API -->|Auto-Close Cron| ARQ["ARQ Worker"]
-    API -->|Signed URLs + ClamAV| Vault["Evidence Vault"]
+    API -->|Signed URLs + Vault| Vault["Evidence Vault"]
 ```
 
 ---
@@ -57,7 +57,7 @@ flowchart LR
 - **Per-Project Dynamic Taxonomies**: Every project has its own modules, categories, default severities, visibility scopes (`all` / `internal_only`), and module-level `To`/`CC` email routes.
 - **100% Manual Bug & Feedback Tracking**: Sequential per-project `serial_no` starting at `1`, ascending/descending server-side sorting across all table columns, deterministic workflow statuses (`requires_deadline`, `requires_remarks`, `client_label`, `auto_close_hours`), and **zero AI inference** (`ai_enabled: false`).
 - **Flexible Identity & Auth**: Sign in using either **Work Email** or **User ID** (`username`), backed by Argon2 password hashing, HTTP-only JWT cookies, and Redis JTI revocation.
-- **Evidence Vault & Inbound Email**: Private file storage with MIME validation, signed download tokens, optional ClamAV scanning, Redis-deduplicated email webhooks, and outbound delivery retries.
+- **Evidence Vault & Inbound Email**: Private file storage with magic-byte MIME validation, signed download tokens, Redis-deduplicated email webhooks, and outbound delivery retries.
 - **Audit Trail & Soft-Delete Recovery**: Searchable, trace-by-ID activity logs, CSV export, and one-click ticket recovery.
 - **Warm Brown & Beige UI**: Clean Warm Beige (`#F5EFE6`) and Espresso Brown (`#2C1E16`) palette with Espresso Dark mode (toggled inside **Profile -> Security & Preferences**) and GSAP motion.
 
@@ -135,7 +135,7 @@ pytest tests -v
 │   │       ├── rbac/                 # Dynamic roles, permission catalog, user access overrides, teams
 │   │       ├── email_ingestion/      # Deterministic inbound email webhook & thread matcher
 │   │       ├── email_notifications/  # Module email routes, mailboxes, delivery logs & retries
-│   │       ├── evidence_vault/       # Private binary uploads, ClamAV & signed download tokens
+│   │       ├── evidence_vault/       # Private binary uploads, magic-byte check & signed downloads
 │   │       └── audit_logging/        # Audit filters, ID trace, CSV export & soft-delete recovery
 │   └── tests/                        # Async pytest integration test suite
 ├── frontend/
@@ -152,6 +152,6 @@ pytest tests -v
 │       ├── lib/                      # GSAP motion hooks & backwards-compatible api.ts barrel
 │       └── pages/                    # Thin route pages composing domain features
 ├── md/                               # Architecture, Flow, Target Audience, BRD, FRD & taxonomy specs
-├── compose.yaml                      # PostgreSQL 16, Redis 7, Backend, Worker, Frontend & ClamAV profile
+├── compose.yaml                      # PostgreSQL 16, Redis 7, Backend, Worker & Frontend stack
 └── README.md
 ```

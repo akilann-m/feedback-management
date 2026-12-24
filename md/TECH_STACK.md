@@ -11,7 +11,7 @@ This guide covers every technology in the project, what problem it solves here, 
 - **Frontend:** React 19, TypeScript, Vite 8, React Router 7, TanStack Query 5, GSAP, Recharts, Lucide React, Nginx
 - **Backend:** Python 3.12+, FastAPI, Uvicorn, Pydantic v2, Async SQLAlchemy 2.0, Alembic, ARQ
 - **Databases & Cache:** PostgreSQL 16 (`asyncpg`), Redis 7 (`redis.asyncio`)
-- **Security, Files & Reporting:** `argon2-cffi`, PyJWT (`HS256` HTTP-only cookies), Evidence Vault (with optional ClamAV), OpenPyXL
+- **Security, Files & Reporting:** `argon2-cffi`, PyJWT (`HS256` HTTP-only cookies), Evidence Vault (magic-byte MIME validation), OpenPyXL
 - **Testing, Linting & Packaging:** Pytest, HTTPX, Oxlint, Docker Compose
 
 ---
@@ -27,7 +27,7 @@ flowchart LR
     FastAPI -->|"Revoked Tokens + Email Dedup"| Redis[("Redis 7<br/>In-Memory Store")]
     Worker["ARQ Background Worker"] -->|"Scheduled Jobs"| Redis
     Worker -->|"Auto-Close Transitions"| PG
-    FastAPI -->|"Attachments / Signed Downloads"| Vault["Evidence Vault + Optional ClamAV"]
+    FastAPI -->|"Attachments / Signed Downloads"| Vault["Evidence Vault"]
 ```
 
 When someone opens Opsdesk in a browser on port `5173`, Nginx serves the compiled React application and forwards any `/api/v1/*` call to the FastAPI backend on port `8000`. FastAPI reads and writes permanent project data in PostgreSQL, checks Redis for logged-out session tokens or duplicate webhooks, and leaves scheduled background work (such as automatically closing old released tickets) to the ARQ worker container.
@@ -80,7 +80,7 @@ Teams often ask why two data stores are needed instead of just PostgreSQL:
 
 - **Password Hashing (`argon2-cffi`):** Hashes every user password using Argon2id, which protects against brute-force and GPU cracking attacks.
 - **Session Management (`PyJWT`):** Issues `HS256`-signed `access_token` (60 min) and `refresh_token` (7 days) tokens stored in `HttpOnly` cookies so JavaScript code cannot read raw credentials.
-- **Evidence Vault & Optional ClamAV:** Restricts attachments to safe MIME types and `50 MB` max size, scans streams with ClamAV when enabled (`CLAMAV_POLICY`), stores binaries outside web-accessible folders, and generates short-lived HMAC-signed download URLs.
+- **Evidence Vault:** Rejects executable binaries/disguised payloads using magic-byte MIME sniffing (`50 MB` max), stores attachments privately outside web-accessible folders, and generates short-lived HMAC-signed download URLs.
 - **Excel Exports (`OpenPyXL`):** Streams live PostgreSQL ticket lists into formatted `.xlsx` spreadsheets, automatically omitting internal-only notes and fields when requested by a Client user.
 
 ---
