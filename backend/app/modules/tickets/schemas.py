@@ -19,6 +19,8 @@ class TicketCreate(BaseModel):
     assigned_team_id: Optional[uuid.UUID] = None
     action_owner_id: Optional[uuid.UUID] = None
     source: Optional[str] = None
+    sla_enabled: bool = False
+    sla_minutes: Optional[int] = Field(None, ge=1, le=525600)
     custom_fields: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -37,6 +39,8 @@ class TicketUpdate(BaseModel):
     deadline_date: Optional[datetime.date] = None
     assigned_team_id: Optional[uuid.UUID] = None
     action_owner_id: Optional[uuid.UUID] = None
+    sla_enabled: Optional[bool] = None
+    sla_minutes: Optional[int] = Field(None, ge=1, le=525600)
 
 
 class BulkTicketUpdate(BaseModel):

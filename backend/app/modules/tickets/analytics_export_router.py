@@ -6,14 +6,14 @@ from typing import Dict, Optional
 
 import openpyxl
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import desc
+from sqlalchemy import asc, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models import Ticket, User
 
-from .serializers import build_filtered_ticket_stmt
+from .serializers import build_filtered_ticket_stmt, serialize_sla_state
 
 router = APIRouter()
 
@@ -35,6 +35,41 @@ async def get_ticket_filter_meta(_: User = Depends(get_current_user)):
             {"value": "email", "label": "Inbound Email"},
         ],
     }
+
+
+@router.get("/tickets/sla-alerts")
+async def get_sla_breach_alerts(
+    project_id: Optional[uuid.UUID] = Query(None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Returns active unclosed SLA-breached tickets for developers, business support, and admins."""
+    stmt, role = await build_filtered_ticket_stmt(
+        db,
+        user,
+        project_id=project_id,
+        sla_breached=True,
+    )
+    if role.dashboard_archetype == "client":
+        return {"total": 0, "alerts": []}
+
+    rows = (await db.execute(stmt.order_by(asc(Ticket.sla_due_at)).limit(30))).all()
+    alerts = []
+    for t, p, mod, _cat, ws, owner in rows:
+        sla = serialize_sla_state(t, ws.is_closed, False)
+        alerts.append({
+            "id": str(t.id),
+            "serial_no": t.serial_no,
+            "ticket_number": t.ticket_number,
+            "subject": t.subject,
+            "severity": t.severity,
+            "project": {"id": str(p.id), "code": p.code, "slug": p.slug, "name": p.name},
+            "module_name": mod.name if mod else None,
+            "status_name": ws.name,
+            "action_owner_name": owner.name if owner else None,
+            "sla": sla,
+        })
+    return {"total": len(alerts), "alerts": alerts}
 
 
 @router.get("/tickets/survey-charts")

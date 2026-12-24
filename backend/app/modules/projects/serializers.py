@@ -10,6 +10,31 @@ from app.models import Project, WorkflowStatus
 from app.models.project import slugify_project_name
 
 
+def sanitize_sla_minutes(raw: Dict[str, Any] | None, base: Dict[str, int] | None = None) -> Dict[str, int]:
+    merged: Dict[str, int] = dict(base or {})
+    if not isinstance(raw, dict):
+        return merged
+    for sev in ("critical", "high", "medium", "low"):
+        if sev not in raw:
+            continue
+        if raw[sev] is None or raw[sev] == "":
+            merged.pop(sev, None)
+            continue
+        try:
+            val = int(raw[sev])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail=f"Invalid SLA duration for severity '{sev}'")
+        if val < 1 or val > 525600:
+            raise HTTPException(status_code=422, detail=f"SLA for '{sev}' must be between 1 minute and 525600 minutes")
+        merged[sev] = val
+    return merged
+
+
+def resolve_project_sla_minutes(proj: Project) -> Dict[str, int]:
+    settings_dict = proj.custom_settings or {}
+    return sanitize_sla_minutes(settings_dict.get("sla_minutes"), {})
+
+
 async def generate_unique_project_slug(
     db: AsyncSession, name: str, exclude_project_id: uuid.UUID | None = None
 ) -> str:

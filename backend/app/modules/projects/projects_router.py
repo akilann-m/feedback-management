@@ -1,4 +1,5 @@
 from __future__ import annotations
+import datetime
 import uuid
 from typing import Dict, List, Optional
 
@@ -32,7 +33,13 @@ from app.models import (
 from app.services.audit_service import record_audit
 
 from .schemas import AssignMemberPayload, AssignTeamPayload, ProjectCreate, ProjectUpdate
-from .serializers import clean_health_summary, generate_unique_project_slug, get_project_or_404
+from .serializers import (
+    clean_health_summary,
+    generate_unique_project_slug,
+    get_project_or_404,
+    resolve_project_sla_minutes,
+    sanitize_sla_minutes,
+)
 
 router = APIRouter()
 
@@ -51,18 +58,19 @@ async def list_projects(
 
     proj_ids = [p.id for p in projects]
     stats: Dict[uuid.UUID, Dict[str, int]] = {
-        pid: {"total": 0, "open": 0, "blocked": 0, "closed": 0} for pid in proj_ids
+        pid: {"total": 0, "open": 0, "blocked": 0, "closed": 0, "sla_breached": 0} for pid in proj_ids
     }
     role, _ = await get_effective_role_and_permissions(db, user)
+    now = datetime.datetime.now(datetime.timezone.utc)
     if proj_ids:
         t_rows = (
             await db.execute(
-                select(Ticket.project_id, Ticket.is_blocked, Ticket.is_client_visible, WorkflowStatus.is_closed)
+                select(Ticket.project_id, Ticket.is_blocked, Ticket.is_client_visible, Ticket.sla_due_at, WorkflowStatus.is_closed)
                 .join(WorkflowStatus, Ticket.status_id == WorkflowStatus.id)
                 .where(Ticket.project_id.in_(proj_ids), Ticket.is_deleted.is_(False))
             )
         ).all()
-        for pid, is_blocked, is_client_vis, is_closed in t_rows:
+        for pid, is_blocked, is_client_vis, sla_due_at, is_closed in t_rows:
             if role.dashboard_archetype == "client" and not is_client_vis:
                 continue
             stats[pid]["total"] += 1
@@ -72,6 +80,8 @@ async def list_projects(
                 stats[pid]["open"] += 1
                 if is_blocked:
                     stats[pid]["blocked"] += 1
+                if role.dashboard_archetype != "client" and sla_due_at and sla_due_at <= now:
+                    stats[pid]["sla_breached"] += 1
 
     team_map: Dict[uuid.UUID, List[Dict[str, str]]] = {pid: [] for pid in proj_ids}
     if proj_ids:
@@ -99,6 +109,7 @@ async def list_projects(
                 "status": p.status,
                 "health_summary": clean_health_summary(p.health_summary),
                 "custom_settings": p.custom_settings,
+                "sla_minutes": None if is_client_viewer else resolve_project_sla_minutes(p),
                 "stats": stats[p.id],
                 "teams": team_map[p.id],
             }
@@ -126,7 +137,10 @@ async def create_project(
         client_org_name=payload.client_org_name if payload.space_type == "external" else None,
         description=payload.description,
         health_summary=payload.health_summary.strip() if payload.health_summary else None,
-        custom_settings={"enable_rtm": False},
+        custom_settings={
+            "enable_rtm": False,
+            "sla_minutes": sanitize_sla_minutes(payload.sla_minutes),
+        },
         created_by_id=actor.id,
     )
     db.add(proj)
@@ -167,15 +181,16 @@ async def get_project(
     role, perms = await check_project_permission(db, user, proj)
     is_client_viewer = role.dashboard_archetype == "client"
 
+    now = datetime.datetime.now(datetime.timezone.utc)
     t_rows = (
         await db.execute(
-            select(Ticket.is_blocked, Ticket.is_client_visible, Ticket.bs_translated_brief, Ticket.raised_by_perspective, WorkflowStatus.is_closed)
+            select(Ticket.is_blocked, Ticket.is_client_visible, Ticket.bs_translated_brief, Ticket.raised_by_perspective, Ticket.sla_due_at, WorkflowStatus.is_closed)
             .join(WorkflowStatus, Ticket.status_id == WorkflowStatus.id)
             .where(Ticket.project_id == proj.id, Ticket.is_deleted.is_(False))
         )
     ).all()
-    p_stats = {"total": 0, "open": 0, "blocked": 0, "closed": 0, "needs_translation": 0}
-    for is_blocked, is_client_vis, bs_brief, persp, is_closed in t_rows:
+    p_stats = {"total": 0, "open": 0, "blocked": 0, "closed": 0, "needs_translation": 0, "sla_breached": 0}
+    for is_blocked, is_client_vis, bs_brief, persp, sla_due_at, is_closed in t_rows:
         if is_client_viewer and not is_client_vis:
             continue
         p_stats["total"] += 1
@@ -187,6 +202,8 @@ async def get_project(
                 p_stats["blocked"] += 1
             if not bs_brief and persp == "client":
                 p_stats["needs_translation"] += 1
+            if not is_client_viewer and sla_due_at and sla_due_at <= now:
+                p_stats["sla_breached"] += 1
 
     pt_rows = (
         await db.execute(
@@ -229,6 +246,7 @@ async def get_project(
             "status": proj.status,
             "health_summary": clean_health_summary(proj.health_summary),
             "custom_settings": proj.custom_settings,
+            "sla_minutes": None if is_client_viewer else resolve_project_sla_minutes(proj),
             "stats": p_stats,
             "teams": [{"id": str(tid), "name": tname, "team_type": ttype} for tid, tname, ttype in pt_rows],
             "recent_meetings": recent_meetings,
@@ -262,6 +280,10 @@ async def update_project(
     if payload.custom_settings is not None:
         merged = dict(proj.custom_settings or {})
         merged.update(payload.custom_settings)
+        proj.custom_settings = merged
+    if payload.sla_minutes is not None:
+        merged = dict(proj.custom_settings or {})
+        merged["sla_minutes"] = sanitize_sla_minutes(payload.sla_minutes, resolve_project_sla_minutes(proj))
         proj.custom_settings = merged
 
     await record_audit(

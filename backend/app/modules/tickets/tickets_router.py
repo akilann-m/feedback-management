@@ -27,6 +27,7 @@ from app.models import (
     User,
     WorkflowStatus,
 )
+from app.modules.projects.serializers import resolve_project_sla_minutes
 from app.services.audit_service import record_audit
 from app.services.email_service import email_dispatcher
 
@@ -51,6 +52,7 @@ async def list_tickets(
     search: Optional[str] = Query(None),
     only_mine: bool = Query(False),
     only_blocked: bool = Query(False),
+    sla_breached: Optional[bool] = Query(None),
     sort_by: str = Query(
         "serial_no",
         pattern="^(serial_no|project|module|category|created_at|severity|raised_by|subject|status|deadline_date)$",
@@ -77,6 +79,7 @@ async def list_tickets(
         search=search,
         only_mine=only_mine,
         only_blocked=only_blocked,
+        sla_breached=sla_breached,
     )
 
     count_stmt = select(func.count()).select_from(stmt.subquery())
@@ -153,8 +156,11 @@ async def create_ticket(
     proj = (await db.execute(select(Project).where(Project.id == payload.project_id))).scalar_one_or_none()
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
-    role, _ = await check_project_permission(db, user, proj)
+    role, perms = await check_project_permission(db, user, proj)
     is_client = role.dashboard_archetype == "client"
+    can_set_sla = not is_client and (
+        role.dashboard_archetype == "admin" or "project:configure" in perms or "ticket:triage" in perms
+    )
 
     mod_obj: Optional[ProjectModule] = None
     if payload.module_id:
@@ -196,6 +202,20 @@ async def create_ticket(
     if not assigned_team_id and mod_obj and mod_obj.default_team_id:
         assigned_team_id = mod_obj.default_team_id
 
+    sla_minutes_val: Optional[int] = None
+    sla_due_at_val: Optional[datetime.datetime] = None
+    if payload.sla_enabled:
+        if not can_set_sla:
+            raise HTTPException(status_code=403, detail="Only admins or triage leads can set an SLA timer")
+        proj_sla = resolve_project_sla_minutes(proj)
+        sla_minutes_val = payload.sla_minutes or proj_sla.get(payload.severity)
+        if not sla_minutes_val:
+            raise HTTPException(
+                status_code=422,
+                detail=f"No SLA timer configured for '{payload.severity}'. Configure severity timers or enter a duration.",
+            )
+        sla_due_at_val = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=sla_minutes_val)
+
     rand_num = secrets.randbelow(90000) + 10000
     ticket_num = f"{proj.code}-{rand_num}"
     ticket = Ticket(
@@ -213,6 +233,8 @@ async def create_ticket(
         bs_translated_brief=None if is_client else payload.bs_translated_brief,
         is_client_visible=True if is_client else payload.is_client_visible,
         deadline_date=None if is_client else payload.deadline_date,
+        sla_minutes=sla_minutes_val,
+        sla_due_at=sla_due_at_val,
         raised_by_id=user.id,
         raised_by_name=user.name,
         assigned_team_id=assigned_team_id,
@@ -343,9 +365,10 @@ async def update_ticket(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
     proj = (await db.execute(select(Project).where(Project.id == ticket.project_id))).scalar_one()
-    role, _ = await check_project_permission(db, user, proj)
+    role, perms = await check_project_permission(db, user, proj)
     if role.dashboard_archetype == "client":
         raise HTTPException(status_code=403, detail="Clients cannot directly mutate ticket triage fields")
+    can_set_sla = role.dashboard_archetype == "admin" or "project:configure" in perms or "ticket:triage" in perms
 
     changes: List[str] = []
     old_status = (await db.execute(select(WorkflowStatus).where(WorkflowStatus.id == ticket.status_id))).scalar_one()
@@ -400,6 +423,29 @@ async def update_ticket(
         ticket.action_owner_id = payload.action_owner_id
         changes.append("reassigned action owner")
 
+    if payload.sla_enabled is False:
+        if not can_set_sla:
+            raise HTTPException(status_code=403, detail="Only admins or triage leads can update SLA")
+        ticket.sla_minutes = None
+        ticket.sla_due_at = None
+        ticket.sla_breached_at = None
+        changes.append("cleared SLA timer")
+    elif payload.sla_enabled is True or payload.sla_minutes is not None:
+        if not can_set_sla:
+            raise HTTPException(status_code=403, detail="Only admins or triage leads can update SLA")
+        proj_sla = resolve_project_sla_minutes(proj)
+        target_mins = payload.sla_minutes or ticket.sla_minutes or proj_sla.get(ticket.severity)
+        if not target_mins:
+            raise HTTPException(
+                status_code=422,
+                detail=f"No SLA timer configured for '{ticket.severity}'. Configure severity timers or enter a duration.",
+            )
+        now = datetime.datetime.now(datetime.timezone.utc)
+        ticket.sla_minutes = target_mins
+        ticket.sla_due_at = now + datetime.timedelta(minutes=target_mins)
+        ticket.sla_breached_at = None
+        changes.append(f"SLA set to {target_mins}m")
+
     status_changed = False
     new_status = old_status
     if payload.status_id is not None and payload.status_id != ticket.status_id:
@@ -416,6 +462,12 @@ async def update_ticket(
             ticket.aging_minutes += max(0, int((now - ticket.status_changed_at).total_seconds() // 60))
         ticket.status_id = ws.id
         ticket.status_changed_at = now
+        if ticket.sla_due_at is not None:
+            due = ticket.sla_due_at if ticket.sla_due_at.tzinfo else ticket.sla_due_at.replace(tzinfo=datetime.timezone.utc)
+            if ws.is_closed and now > due and ticket.sla_breached_at is None:
+                ticket.sla_breached_at = now
+            elif not ws.is_closed and now <= due:
+                ticket.sla_breached_at = None
         status_changed = True
         new_status = ws
         changes.append(f"status: {old_status.name} -> {ws.name}")

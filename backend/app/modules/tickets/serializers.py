@@ -35,6 +35,7 @@ async def build_filtered_ticket_stmt(
     search: Optional[str] = None,
     only_mine: bool = False,
     only_blocked: bool = False,
+    sla_breached: Optional[bool] = None,
 ):
     role, _ = await get_effective_role_and_permissions(db, user, project_id)
     proj_subq = (await get_accessible_projects_query(db, user)).with_only_columns(Project.id)
@@ -76,6 +77,12 @@ async def build_filtered_ticket_stmt(
         stmt = stmt.where(or_(Ticket.action_owner_id == user.id, Ticket.raised_by_id == user.id))
     if only_blocked:
         stmt = stmt.where(Ticket.is_blocked.is_(True))
+    if sla_breached is True and role.dashboard_archetype != "client":
+        stmt = stmt.where(
+            Ticket.sla_due_at.is_not(None),
+            Ticket.sla_due_at <= func.now(),
+            WorkflowStatus.is_closed.is_(False),
+        )
     if search:
         q = f"%{search.strip()}%"
         stmt = stmt.where(
@@ -88,6 +95,42 @@ async def build_filtered_ticket_stmt(
         )
 
     return stmt, role
+
+
+def serialize_sla_state(t: Ticket, is_closed: bool, is_client: bool) -> Optional[Dict[str, Any]]:
+    if is_client:
+        return None
+    if t.sla_due_at is None:
+        return {"enabled": False, "is_breached": False, "status": "none"}
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    due = t.sla_due_at if t.sla_due_at.tzinfo else t.sla_due_at.replace(tzinfo=datetime.timezone.utc)
+    remaining_seconds = int((due - now).total_seconds())
+    if is_closed:
+        closed_late = t.sla_breached_at is not None or (
+            t.status_changed_at is not None
+            and (t.status_changed_at if t.status_changed_at.tzinfo else t.status_changed_at.replace(tzinfo=datetime.timezone.utc)) > due
+        )
+        return {
+            "enabled": True,
+            "minutes": t.sla_minutes,
+            "due_at": due.isoformat(),
+            "breached_at": t.sla_breached_at.isoformat() if t.sla_breached_at else None,
+            "is_breached": closed_late,
+            "status": "closed_breached" if closed_late else "met",
+            "remaining_seconds": remaining_seconds,
+        }
+
+    breached = remaining_seconds <= 0
+    return {
+        "enabled": True,
+        "minutes": t.sla_minutes,
+        "due_at": due.isoformat(),
+        "breached_at": t.sla_breached_at.isoformat() if t.sla_breached_at else None,
+        "is_breached": breached,
+        "status": "breached" if breached else "active",
+        "remaining_seconds": remaining_seconds,
+    }
 
 
 async def serialize_ticket_row(
@@ -155,6 +198,7 @@ async def serialize_ticket_row(
             else {"leader": rule.leader_name, "to_emails": rule.to_emails, "cc_emails": rule.cc_emails}
         ),
         "attachments": att_map.get(t.id, []),
+        "sla": serialize_sla_state(t, ws.is_closed, is_client),
         "aging_minutes": aging_mins,
         "created_at": t.created_at.isoformat(),
         "updated_at": t.updated_at.isoformat(),
