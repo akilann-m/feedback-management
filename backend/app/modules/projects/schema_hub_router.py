@@ -136,7 +136,7 @@ async def get_business_support_hub(
     proj_stmt = await get_accessible_projects_query(db, user)
     if space_type:
         proj_stmt = proj_stmt.where(Project.space_type == space_type)
-    projects = (await db.execute(proj_stmt.order_by(Project.space_type.asc(), Project.name.asc()))).scalars().all()
+    projects = (await db.execute(proj_stmt.order_by(Project.project_flag.asc(), Project.space_type.asc(), Project.name.asc()))).scalars().all()
     proj_ids = [p.id for p in projects]
 
     summary_cards = []
@@ -179,6 +179,7 @@ async def get_business_support_hub(
 
             summary_cards.append({
                 "id": str(p.id),
+                "project_flag": p.project_flag,
                 "code": p.code,
                 "slug": p.slug,
                 "name": p.name,

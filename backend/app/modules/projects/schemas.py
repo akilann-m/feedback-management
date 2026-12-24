@@ -12,6 +12,7 @@ class ProjectCreate(BaseModel):
     client_org_name: Optional[str] = None
     description: Optional[str] = None
     health_summary: Optional[str] = None
+    project_flag: Optional[int] = Field(None, ge=1, le=999999)
     team_ids: List[uuid.UUID] = Field(default_factory=list)
     initial_modules: List[str] = Field(default_factory=list)
     initial_categories: List[str] = Field(default_factory=list)
@@ -24,6 +25,7 @@ class ProjectUpdate(BaseModel):
     description: Optional[str] = None
     status: Optional[str] = Field(None, pattern="^(active|at_risk|on_hold|completed|archived)$")
     health_summary: Optional[str] = None
+    project_flag: Optional[int] = Field(None, ge=1, le=999999)
     custom_settings: Optional[Dict[str, Any]] = None
     sla_minutes: Optional[Dict[str, Optional[int]]] = None
 

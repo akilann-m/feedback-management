@@ -79,11 +79,12 @@ erDiagram
 | `shift` | `VARCHAR(80)` | `NOT NULL, default='Standard'` | Working shift schedule |
 | `backup_assignee_id` | `UUID` | `FK -> users.id (SET NULL), NULL` | Backup coverage user when on leave |
 | `preferences` | `JSONB` | `NOT NULL, default={}` | Stores UI prefs, `theme`, `job_title`, `phone`, `timezone`, `status_note`, `column_filters`, and `granted_permissions: string[]` |
+| `project_flags` | `JSONB` | `NOT NULL, default=[]` | Cached sorted integer list of assigned `projects.project_flag` values (from `project_memberships` and `team_memberships -> project_teams`) |
 | `is_active` | `BOOLEAN` | `NOT NULL, default=True` | `False` for pending self-registered staff awaiting admin approval |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Managed timestamps |
 
 ### `teams` & `team_memberships`
-- **`teams`**: `id (UUID PK)`, `name (VARCHAR(120) UNIQUE NOT NULL)`, `team_type (VARCHAR(32))` (`developer | business_support | admin | qa | mixed`), `description (TEXT NULL)`, `lead_user_id (FK -> users.id SET NULL)`, `is_active (BOOLEAN)`, `created_at`.
+- **`teams`**: `id (UUID PK)`, `name (VARCHAR(120) UNIQUE NOT NULL)`, `team_type (VARCHAR(32))` (`developer | business_support | admin | qa | mixed`), `description (TEXT NULL)`, `lead_user_id (FK -> users.id SET NULL)`, `project_flags (JSONB NOT NULL default=[])` (cached sorted `projects.project_flag` list from `project_teams`), `is_active (BOOLEAN)`, `created_at`.
 - **`team_memberships`**: Composite PK `(team_id FK -> teams.id CASCADE, user_id FK -> users.id CASCADE)`, `team_role (VARCHAR(32), default='member')`, `added_at`, unique constraint `uq_team_user`.
 
 ---
@@ -94,6 +95,7 @@ erDiagram
 | Column | Type | Constraints / Default | Notes |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PK` | Project identifier |
+| `project_flag` | `INTEGER` | `Identity(start=1), UNIQUE, NOT NULL, INDEX` | Sequential numeric project flag (`1`, `2`, `3`...) mirrored into `users.project_flags` and `teams.project_flags` for fast SQL lookup |
 | `code` | `VARCHAR(24)` | `UNIQUE, NOT NULL, INDEX` | Short prefix e.g. `CAG`, `DSA` |
 | `slug` | `VARCHAR(160)` | `UNIQUE, NOT NULL, INDEX` | URL slug derived from `name` e.g. `cag_v2`, `dsa_v1` |
 | `name` | `VARCHAR(140)` | `NOT NULL` | Project title e.g. `CAG_v2` |
@@ -166,8 +168,9 @@ erDiagram
 | Key Pattern | TTL | Purpose |
 | :--- | :--- | :--- |
 | `revoked_jti:{jti}` | Remaining JWT lifetime | Immediate access/refresh token invalidation upon `POST /auth/logout` |
-| `email_dedup:{hash}` | `60s` (`EMAIL_DEDUPLICATION_WINDOW_SECONDS`) | Prevents duplicate ticket/comment creation on webhook retries |
 | `arq:*` | Managed by ARQ | Scheduled background `auto_close_released_tickets` cron state |
+
+*(Note: Outbound email deduplication uses a `60s` in-memory cache in `services/email_service.py`, and inbound webhook deduplication queries `email_delivery_logs.message_id` in PostgreSQL.)*
 
 ---
 
@@ -176,7 +179,7 @@ erDiagram
 All Pydantic request/response schemas live cleanly inside each backend domain package:
 - `backend/app/modules/auth/schemas.py` — `SetupAdminRequest`, `RegisterRequest`, `LoginRequest`, `ProfileUpdateRequest`, `PasswordChangeRequest`, `PreferencesUpdate`, `AvailabilityUpdate`.
 - `backend/app/modules/projects/schemas.py` — `ProjectCreate`, `ProjectUpdate`, `ProjectMemberAssign`, `ProjectTeamAssign`, `ModuleCreate`, `ModuleUpdate`, `CategoryCreate`, `CategoryUpdate`, `StatusCreate`.
-- `backend/app/modules/tickets/schemas.py` — `TicketCreate`, `TicketUpdate`, `BulkUpdateRequest`, `CommentCreate`, `MeetingNoteCreate`.
+- `backend/app/modules/tickets/schemas.py` — `TicketCreate` (`sla_enabled`, `sla_minutes`), `TicketUpdate` (`sla_enabled`, `sla_minutes`), `BulkUpdateRequest`, `CommentCreate`, `MeetingNoteCreate`.
 - Frontend TypeScript counterparts mirror these shapes in `frontend/src/api/{auth,projects,tickets}.ts`.
 
 ---
@@ -186,36 +189,50 @@ All Pydantic request/response schemas live cleanly inside each backend domain pa
 ```mermaid
 flowchart TB
     Env[".env / compose.yaml<br/>DATABASE_URL & REDIS_URL"] --> Settings["core/config.py (Settings)"]
-    Settings -->|"postgresql+asyncpg://..."| Engine["db/session.py<br/>create_async_engine (pool_pre_ping=True)<br/>AsyncSessionLocal"]
-    Settings -->|"redis://..."| RedisAPI["core/security.py<br/>get_redis() singleton<br/>Redis.from_url(..., decode_responses=True)"]
+    Settings -->|"postgresql+asyncpg://...<br/>pool=20+20, recycle=1800s"| Engine["db/session.py<br/>create_async_engine (pool_pre_ping=True)<br/>AsyncSessionLocal"]
+    Settings -->|"redis://...<br/>max_conn=50, timeout=3s"| RedisAPI["core/security.py<br/>get_redis() singleton<br/>Redis.from_url(..., decode_responses=True)"]
     Settings -->|"redis://..."| RedisARQ["worker.py<br/>WorkerSettings.redis_settings<br/>RedisSettings.from_dsn()"]
 
     Engine --> GetDB["get_db() FastAPI Depends<br/>Per-request AsyncSession"]
-    Engine --> Lifespan["main.py lifespan<br/>seed_initial_data(db)"]
+    Engine --> Lifespan["main.py lifespan<br/>seed_initial_data(db) + Advisory Lock"]
     Engine --> WorkerDB["worker.py cron<br/>AsyncSessionLocal()"]
 ```
 
-### PostgreSQL Connection Lifecycle
-1. **Configuration (`backend/app/core/config.py`)**:
-   - `Settings.DATABASE_URL` loads from `.env` or container environment.
-   - Local host default: `postgresql+asyncpg://opsdesk:opsdesk_dev_pass@127.0.0.1:5439/opsdesk` (`5439` maps to container port `5432`).
-   - Docker internal service URL (`compose.yaml`): `postgresql+asyncpg://...@postgres:5432/opsdesk`.
-2. **Engine & Session Pool (`backend/app/db/session.py`)**:
-   - `engine = create_async_engine(settings.DATABASE_URL, echo=False, pool_pre_ping=True)` maintains pooled async `asyncpg` connections (`pool_pre_ping=True` validates stale TCP connections before checkout).
+### PostgreSQL Connection Lifecycle & Pool Hardening
+1. **Configuration (`backend/app/core/config.py` & `compose.yaml`)**:
+   - `Settings.DATABASE_URL` loads from `.env` or container environment (`@postgres:5432` inside Docker, `127.0.0.1:5439` from host).
+   - PostgreSQL container runs with `max_connections=200` to accommodate `UVICORN_WORKERS=2`, `worker`, and admin/test connections safely.
+2. **Engine, Pool & Connection TTL (`backend/app/db/session.py`)**:
+   - `create_async_engine` is configured with:
+     - `pool_pre_ping=True`: verifies idle connections before checkout.
+     - `pool_size=20`, `max_overflow=20`: up to `40` concurrent connections per Uvicorn worker (`80` total across 2 workers).
+     - `pool_timeout=15`: fails fast after 15 seconds if the pool saturates instead of hanging requests indefinitely.
+     - `pool_recycle=1800`: **30-minute connection TTL** so idle sockets are recycled cleanly before firewall/OS drops.
+     - `command_timeout=30` & PostgreSQL `statement_timeout=30000` (30s): prevents runaway queries from holding connections.
    - `AsyncSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)` yields non-expiring sessions across async awaits.
-3. **Request Injection, Lifespan & Health**:
-   - **Per-Request**: Routers declare `db: AsyncSession = Depends(get_db)`, which opens an `AsyncSessionLocal()` context and closes it cleanly in `finally`.
-   - **Startup Bootstrap (`backend/app/main.py`)**: The `@asynccontextmanager async def lifespan` hook opens `AsyncSessionLocal()` once on boot to execute idempotent `seed_initial_data(db)` (system roles, 30 permissions, 9 default workflow statuses).
-   - **Worker Cron (`backend/app/worker.py`)**: `auto_close_released_tickets` opens `AsyncSessionLocal()` independently on its 15-minute schedule without touching API worker pools.
-   - **Health Probe (`GET /api/v1/health`)**: Runs `SELECT 1` on `AsyncSessionLocal()` and sets `"postgres": true/false`.
+3. **Request Injection, Multi-Worker Seeding & Health**:
+   - **Per-Request**: Routers declare `db: AsyncSession = Depends(get_db)`, opening an `AsyncSessionLocal()` context and closing it in `finally`.
+   - **Multi-Worker Lifespan (`backend/app/main.py` & `db/seed.py`)**: `seed_initial_data(db)` acquires `pg_advisory_xact_lock(7391042)` on PostgreSQL so simultaneous worker boots never race on initial permissions/roles/statuses.
+   - **Worker Cron (`backend/app/worker.py`)**: `auto_close_released_tickets` opens `AsyncSessionLocal()` independently on its 15-minute schedule.
+   - **Health Probe (`GET /api/v1/health`)**: Runs `SELECT 1` on `AsyncSessionLocal()` and returns `postgres`, `redis`, `ai_enabled: false`, and `db_pool_recycle_seconds: 1800`.
 
 ### Redis Connection Lifecycle
-1. **Configuration (`backend/app/core/config.py`)**:
-   - Local host default: `redis://localhost:6379/0`; Docker internal URL (`compose.yaml`): `redis://redis:6379/0`.
-2. **FastAPI Async Client (`backend/app/core/security.py`)**:
-   - `get_redis()` initializes a shared lazy singleton `_redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)`.
-   - **Session Revocation**: On logout (`POST /auth/logout`), `revoke_token_jti(jti, ttl)` runs `setex("revoked_jti:{jti}", ttl, "1")`; protected requests call `is_token_revoked(jti)` inside `core/deps.py`.
-   - **Webhook Deduplication (`services/email_service.py`)**: Prevents duplicate ticket/comment writes across inbound email retries using `60s` Redis keys (`email_dedup:{hash}`).
-   - **Health Probe (`GET /api/v1/health`)**: Calls `await get_redis().ping()` and sets `"redis": true/false`.
-3. **ARQ Background Worker (`backend/app/worker.py`)**:
+1. **FastAPI Async Client (`backend/app/core/security.py`)**:
+   - `get_redis()` initializes a shared lazy singleton with `max_connections=50`, `socket_connect_timeout=3`, `socket_timeout=3`, `health_check_interval=30`, and `retry_on_timeout=True`.
+   - **Session Revocation**: On logout (`POST /auth/logout`), `revoke_token_jti(jti, ttl)` runs `setex("revoked_jti:{jti}", ttl, "1")`; protected requests call `is_token_revoked(jti)` inside `core/deps.py` (degrading safely open if Redis is temporarily unreachable).
+2. **ARQ Background Worker (`backend/app/worker.py`)**:
    - `WorkerSettings.redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)` connects the standalone `worker` container (`python -m arq app.worker.WorkerSettings`) to Redis to schedule `auto_close_released_tickets` every 15 minutes (`minute={0, 15, 30, 45}`).
+
+---
+
+## 8. Database Migration & Schema Changelog (Alembic)
+
+Every container startup executes `alembic upgrade head` automatically (`backend/Dockerfile`) before starting Uvicorn:
+
+| Revision ID | File | Parent | Schema / Data Changes |
+| :--- | :--- | :--- | :--- |
+| **`16f3f2f04733`** | `16f3f2f04733_initial_dynamic_platform.py` | — | Creates all 21 initial Opsdesk v3.0 tables (`roles`, `permissions`, `role_permissions`, `users`, `teams`, `team_memberships`, `projects`, `project_teams`, `project_memberships`, `project_modules`, `project_categories`, `workflow_statuses`, `tickets`, `ticket_comments`, `meeting_notes`, `meeting_note_tickets`, `attachments`, `email_routing_rules`, `source_mailboxes`, `email_delivery_logs`, `audit_logs`). |
+| **`a8d3c9f12b40`** | `a8d3c9f12b40_add_user_username.py` | `16f3f2f04733` | Adds unique indexed `users.username` (`VARCHAR(64)`) to support dual **Work Email or User ID** authentication and backfills existing users cleanly. |
+| **`c3f9e1a48b21`** | `c3f9e1a48b21_add_project_slug.py` | `a8d3c9f12b40` | Adds unique indexed `projects.slug` (`VARCHAR(160)`) generated from `projects.name` (e.g., `CAG_v2` -> `cag_v2`), enabling readable `/projects/:projectSlug` URLs while preserving UUID backwards compatibility. |
+| **`d7a4c2e91f05`** | `d7a4c2e91f05_add_ticket_sla_fields.py` | `c3f9e1a48b21` | Adds `tickets.sla_minutes` (`INT NULL`), indexed `tickets.sla_due_at` (`TIMESTAMPTZ NULL`), and `tickets.sla_breached_at` (`TIMESTAMPTZ NULL`) to support per-ticket SLA countdowns, live `BREACHED` alerts, and historical breach retention on close. Per-project severity SLA timers are stored inside `projects.custom_settings["sla_minutes"]` (`JSONB`). |
+| **`e4b8c1f29a10`** | `e4b8c1f29a10_add_project_flags.py` | `d7a4c2e91f05` | Adds `projects.project_flag` (`Identity(start=1)`, unique integer `1, 2...`), `users.project_flags` (`JSONB`), and `teams.project_flags` (`JSONB`), backfilling all existing rows and keeping `users`/`teams` flags automatically synchronized in PostgreSQL via `services/project_flag_service.py` whenever project or team memberships change. |

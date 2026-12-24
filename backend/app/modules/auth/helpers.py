@@ -63,6 +63,7 @@ def serialize_user_profile(
         "backup_assignee_id": str(user.backup_assignee_id) if user.backup_assignee_id else None,
         "backup_assignee_name": names.get(user.backup_assignee_id) if user.backup_assignee_id else None,
         "preferences": user.preferences or {},
+        "project_flags": list(user.project_flags or []),
         "role": {
             "id": str(user.role.id),
             "slug": user.role.slug,
