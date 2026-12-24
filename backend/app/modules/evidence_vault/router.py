@@ -14,10 +14,10 @@ from app.core.config import settings
 from app.core.deps import check_project_permission, get_current_user
 from app.db.session import get_db
 from app.models import Attachment, Project, Ticket, User
-from app.modules.evidence_vault.scanner import ClamAVScanner, ScanVerdict
+from app.modules.evidence_vault.scanner import EvidenceFileValidator, ScanVerdict
 from app.services.audit_service import record_audit
 
-router = APIRouter(prefix="/evidence", tags=["Evidence Vault & ClamAV"])
+router = APIRouter(prefix="/evidence", tags=["Evidence Vault"])
 
 
 def _sign_download(attachment_id: str, expires_at: int) -> str:
@@ -43,7 +43,7 @@ async def upload_ticket_evidence(
     if len(content) > settings.MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(status_code=400, detail="File exceeds 50 MB limit")
 
-    scanner = ClamAVScanner()
+    scanner = EvidenceFileValidator()
     scan_res = await scanner.scan_bytes(content, file.filename or "")
 
     if scan_res.verdict in (ScanVerdict.INFECTED, ScanVerdict.REJECTED_MIME):

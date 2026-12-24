@@ -85,5 +85,5 @@ async def health_check():
         "postgres": db_ok,
         "redis": redis_ok,
         "ai_enabled": False,
-        "clamav_policy": settings.CLAMAV_POLICY,
+        "db_pool_recycle_seconds": settings.DB_POOL_RECYCLE_SECONDS,
     }
