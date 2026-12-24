@@ -12,10 +12,10 @@ from app.core.deps import get_effective_role_and_permissions
 from app.core.security import (
     create_token,
     decode_token,
-    hash_password,
+    hash_password_async,
     is_token_revoked,
     revoke_token_jti,
-    verify_password,
+    verify_password_async,
 )
 from app.db.session import get_db
 from app.models import Role, User
@@ -69,7 +69,7 @@ async def setup_initial_super_admin(
         username=username,
         email=clean_email,
         initials=initials,
-        password_hash=hash_password(payload.password),
+        password_hash=await hash_password_async(payload.password),
         role_id=sa_role.id,
         seniority="lead",
         shift="Standard",
@@ -147,7 +147,7 @@ async def register_user(
         username=username,
         email=clean_email,
         initials=initials,
-        password_hash=hash_password(payload.password),
+        password_hash=await hash_password_async(payload.password),
         role_id=role.id,
         seniority=seniority,
         is_active=auto_active,
@@ -206,7 +206,7 @@ async def login(payload: LoginRequest, response: Response, db: AsyncSession = De
         select(User).where(or_(User.email == raw_id, func.lower(User.username) == raw_id))
     )
     user = res.scalar_one_or_none()
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not await verify_password_async(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid User ID, email, or password")
     if not user.is_active:
         raise HTTPException(

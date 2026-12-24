@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     # Database & Redis
     DATABASE_URL: str = "postgresql+asyncpg://opsdesk:opsdesk_dev_pass@127.0.0.1:5439/opsdesk"
     REDIS_URL: str = "redis://localhost:6379/0"
+    DB_POOL_SIZE: int = 20
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_TIMEOUT_SECONDS: int = 15
+    DB_POOL_RECYCLE_SECONDS: int = 1800
+    DB_STATEMENT_TIMEOUT_MS: int = 30000
 
     # Security & JWT Auth
     SECRET_KEY: str = "opsdesk-dev-secret-key-change-in-production-2026"
@@ -46,11 +51,6 @@ class Settings(BaseSettings):
     FRONTEND_BASE_URL: str = "http://localhost:5173"
     EMAIL_RETRY_ATTEMPTS: int = 3
     EMAIL_DEDUPLICATION_WINDOW_SECONDS: int = 60
-
-    # ClamAV Antivirus
-    CLAMAV_HOST: str = "localhost"
-    CLAMAV_PORT: int = 3310
-    CLAMAV_POLICY: str = "optional"  # "required" (fail-closed) or "optional"
 
     # CORS
     CORS_ORIGINS: List[str] = [

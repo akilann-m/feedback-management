@@ -12,7 +12,7 @@ from app.core.deps import (
     get_current_user,
     require_permission,
 )
-from app.core.security import hash_password
+from app.core.security import hash_password_async
 from app.db.session import get_db
 from app.models import (
     Permission,
@@ -341,7 +341,7 @@ async def create_user(
         username=username,
         email=clean_email,
         initials=initials,
-        password_hash=hash_password(payload.password),
+        password_hash=await hash_password_async(payload.password),
         role_id=target_role.id,
         seniority=payload.seniority,
         reports_to_id=payload.reports_to_id,

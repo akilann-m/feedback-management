@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Dict, List
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Permission, Role, WorkflowStatus
@@ -162,6 +162,9 @@ async def seed_initial_data(db: AsyncSession) -> None:
     Also syncs any newly added Permission keys into existing deployments cleanly
     without inserting dummy users, projects, or tickets.
     """
+    if db.bind and db.bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(7391042)"))
+
     existing_perms = (await db.execute(select(Permission))).scalars().all()
     perm_map: Dict[str, Permission] = {p.key: p for p in existing_perms}
     perms_changed = False
