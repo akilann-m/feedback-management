@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calendar, CheckCircle2, Edit3, FolderGit2, MessageSquareWarning, Save } from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle2, Clock, Edit3, FolderGit2, MessageSquareWarning, Save } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import type { ProjectItem } from '../../api/projects';
+import { SlaSeverityEditor } from '../../components/SlaControls';
 
 interface Props {
   project: ProjectItem;
@@ -17,6 +18,7 @@ export const ProjectHealthTab: React.FC<Props> = ({ project, canEdit, onUpdated,
   const [statusDraft, setStatusDraft] = useState(project.status);
   const [summaryDraft, setSummaryDraft] = useState(project.health_summary || '');
   const [saving, setSaving] = useState(false);
+  const [savingSla, setSavingSla] = useState(false);
 
   const needsTranslation = project.stats.needs_translation || 0;
 
@@ -34,6 +36,21 @@ export const ProjectHealthTab: React.FC<Props> = ({ project, canEdit, onUpdated,
       await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveSla = async (slaMinutes: Partial<Record<'critical' | 'high' | 'medium' | 'low', number | null>>) => {
+    setSavingSla(true);
+    try {
+      await apiFetch(`/projects/${project.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sla_minutes: slaMinutes }),
+      });
+      await onUpdated();
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await queryClient.invalidateQueries({ queryKey: ['ticket-schema', project.id] });
+    } finally {
+      setSavingSla(false);
     }
   };
 
@@ -150,6 +167,32 @@ export const ProjectHealthTab: React.FC<Props> = ({ project, canEdit, onUpdated,
             View Project Tickets →
           </button>
         </div>
+      </div>
+
+      {/* SLA Policy Card (Admin Configurable) */}
+      <div className="ops-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ fontWeight: 700, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Clock size={15} color="var(--primary)" /> SLA Severity Timers
+          </div>
+          {typeof project.stats.sla_breached === 'number' && project.stats.sla_breached > 0 && (
+            <span className="badge badge-breached">
+              {project.stats.sla_breached} BREACHED
+            </span>
+          )}
+        </div>
+        {canEdit ? (
+          <SlaSeverityEditor
+            key={JSON.stringify(project.sla_minutes || {})}
+            initialMinutes={project.sla_minutes}
+            saving={savingSla}
+            onSave={handleSaveSla}
+          />
+        ) : (
+          <div style={{ fontSize: '12.5px', color: 'var(--text-subtle)' }}>
+            SLA timers can be configured by project Administrators.
+          </div>
+        )}
       </div>
 
       {/* Assigned Teams & Recent Meetings */}

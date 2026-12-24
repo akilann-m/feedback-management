@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X, Plus, Paperclip, Mic, Square } from 'lucide-react';
+import { X, Plus, Paperclip, Mic, Square, Clock } from 'lucide-react';
 import { apiFetch, ProjectItem, Severity } from '../lib/api';
+import { formatMinutesLabel, type SlaUnit, unitValueToMinutes } from '../lib/sla';
+import { SlaTimerInput } from './SlaControls';
 import { useAuth } from '../context/AuthContext';
 import { useModalEntrance, useSlideReveal } from '../lib/motion';
 
@@ -13,7 +15,10 @@ interface TicketSchemaResponse {
     can_assign_owner: boolean;
     can_mark_internal_only: boolean;
     can_set_deadline: boolean;
+    can_set_sla?: boolean;
+    can_configure_sla?: boolean;
   };
+  sla_minutes?: Record<Severity, number> | null;
   modules: Array<{ id: string; name: string; visibility: string; description?: string }>;
   categories: Array<{ id: string; name: string; visibility: string; default_severity: Severity }>;
   severities: Severity[];
@@ -53,6 +58,10 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   const [bsBrief, setBsBrief] = useState('');
   const [isClientVisible, setIsClientVisible] = useState(true);
   const [deadlineDate, setDeadlineDate] = useState('');
+  const [showSlaPanel, setShowSlaPanel] = useState(false);
+  const [slaEnabled, setSlaEnabled] = useState(false);
+  const [ticketSlaValue, setTicketSlaValue] = useState<string>('');
+  const [ticketSlaUnit, setTicketSlaUnit] = useState<SlaUnit>('hours');
   const [assignedTeamId, setAssignedTeamId] = useState('');
   const [actionOwnerId, setActionOwnerId] = useState('');
   const [affectedOffice, setAffectedOffice] = useState('');
@@ -75,6 +84,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
   });
 
   const schemaSectionRef = useSlideReveal(schema?.project.id);
+  const slaPanelRef = useSlideReveal(showSlaPanel);
 
   useEffect(() => {
     if (schema) {
@@ -91,6 +101,9 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
       setAffectedOffice('');
       setAssignedTeamId('');
       setActionOwnerId('');
+      setSlaEnabled(false);
+      setTicketSlaValue('');
+      setShowSlaPanel(false);
     }
   }, [schema?.project.id]);
 
@@ -149,6 +162,10 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
     }
   };
 
+  const configuredSeverityMins = schema?.sla_minutes?.[severity] ?? null;
+  const typedSlaMinutes = unitValueToMinutes(ticketSlaValue, ticketSlaUnit);
+  const effectiveSlaMinutes = typedSlaMinutes ?? configuredSeverityMins;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!projectId) return;
@@ -169,6 +186,11 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
           deadline_date: deadlineDate || null,
           assigned_team_id: assignedTeamId || null,
           action_owner_id: actionOwnerId || null,
+          sla_enabled: Boolean(schema?.capabilities.can_set_sla && slaEnabled),
+          sla_minutes:
+            schema?.capabilities.can_set_sla && slaEnabled && typedSlaMinutes
+              ? typedSlaMinutes
+              : null,
           custom_fields:
             isSubsiteModule && affectedOffice.trim()
               ? { affected_office_or_url: affectedOffice.trim() }
@@ -184,6 +206,7 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
       }
 
       await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      await queryClient.invalidateQueries({ queryKey: ['sla-alerts'] });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
       await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
@@ -297,19 +320,96 @@ export const DynamicTicketModal: React.FC<DynamicTicketModalProps> = ({
                   <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-subtle)', display: 'block', marginBottom: '4px' }}>
                     Severity
                   </label>
-                  <select
-                    value={severity}
-                    onChange={(e) => setSeverity(e.target.value as Severity)}
-                    style={{ width: '100%', height: '36px', padding: '0 8px' }}
-                  >
-                    {schema.severities.map((sev) => (
-                      <option key={sev} value={sev}>
-                        {sev.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <select
+                      value={severity}
+                      onChange={(e) => setSeverity(e.target.value as Severity)}
+                      style={{ flex: 1, height: '36px', padding: '0 8px' }}
+                    >
+                      {schema.severities.map((sev) => (
+                        <option key={sev} value={sev}>
+                          {sev.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                    {schema.capabilities.can_set_sla && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSlaPanel((v) => !v);
+                          if (!slaEnabled && !showSlaPanel) setSlaEnabled(true);
+                        }}
+                        className={`btn-sla-trigger ${slaEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                        title="Attach & configure SLA timer for this ticket"
+                      >
+                        <Clock size={14} />
+                        <span>SLA</span>
+                        {slaEnabled && (
+                          <span
+                            style={{
+                              width: '7px',
+                              height: '7px',
+                              borderRadius: '50%',
+                              backgroundColor: '#FCF9F4',
+                              boxShadow: '0 0 0 2px rgba(252, 249, 244, 0.3)',
+                            }}
+                          />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {schema.capabilities.can_set_sla && showSlaPanel && (
+                <div
+                  ref={slaPanelRef}
+                  className="ops-card"
+                  style={{
+                    padding: '14px 16px',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    border: slaEnabled ? '1.5px solid var(--primary)' : '1px solid var(--border-subtle)',
+                    borderRadius: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '13px' }}>
+                      <input
+                        type="checkbox"
+                        checked={slaEnabled}
+                        onChange={(e) => setSlaEnabled(e.target.checked)}
+                      />
+                      <Clock size={14} color="var(--primary)" />
+                      <span>
+                        Enable SLA Timer
+                        {configuredSeverityMins ? ` (${severity.toUpperCase()}: ${formatMinutesLabel(configuredSeverityMins)})` : ''}
+                      </span>
+                    </label>
+                  </div>
+
+                  {slaEnabled && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <SlaTimerInput
+                        value={ticketSlaValue}
+                        unit={ticketSlaUnit}
+                        onValueChange={setTicketSlaValue}
+                        onUnitChange={setTicketSlaUnit}
+                        placeholder={configuredSeverityMins ? formatMinutesLabel(configuredSeverityMins) : 'Duration'}
+                      />
+                      <span style={{ fontSize: '11.5px', color: 'var(--text-subtle)' }}>
+                        {effectiveSlaMinutes ? (
+                          <>If not closed within {formatMinutesLabel(effectiveSlaMinutes)}, developers &amp; admins see a red <strong>BREACHED</strong> alert.</>
+                        ) : (
+                          <>Enter a duration for <strong>{severity}</strong> ticket.</>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isSubsiteModule && (
                 <div>

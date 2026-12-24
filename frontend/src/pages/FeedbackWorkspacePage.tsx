@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Download, Columns3, Calendar } from 'lucide-react';
+import { AlertOctagon, BarChart3, Clock, Download, Columns3, Calendar } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import type { ProjectItem, WorkflowStatusItem } from '../api/projects';
 import type { TicketRow } from '../api/tickets';
@@ -12,6 +12,8 @@ import { TicketFilterBar } from '../features/tickets/TicketFilterBar';
 import { TicketTable } from '../features/tickets/TicketTable';
 import { TicketBulkBar } from '../features/tickets/TicketBulkBar';
 import { MeetingNotesModal } from '../features/tickets/MeetingNotesModal';
+import { SlaBreachAlertsBanner } from '../features/tickets/SlaBreachAlertsBanner';
+import { SlaTimersModal } from '../features/tickets/SlaTimersModal';
 
 interface FeedbackWorkspacePageProps {
   onSelectTicket: (id: string) => void;
@@ -26,9 +28,10 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   lockedProjectId,
   embedded = false,
 }) => {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const isClient = user?.role.dashboard_archetype === 'client';
+  const canConfigureSla = !isClient && (hasPermission('project:configure') || user?.role.dashboard_archetype === 'admin');
 
   const [projectId, setProjectId] = useState(lockedProjectId || '');
   const effectiveProjectId = lockedProjectId || projectId;
@@ -42,6 +45,7 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   const [dateTo, setDateTo] = useState('');
   const [search, setSearch] = useState('');
   const [onlyMine, setOnlyMine] = useState(defaultOnlyMine);
+  const [onlyBreached, setOnlyBreached] = useState(false);
   const [sortBy, setSortBy] = useState<string>('serial_no');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -50,6 +54,7 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
   const [showCharts, setShowCharts] = useState(false);
   const [showColumnsMenu, setShowColumnsMenu] = useState(false);
   const [showMeetingModal, setShowMeetingModal] = useState(false);
+  const [showSlaTimersModal, setShowSlaTimersModal] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkOwnerId, setBulkOwnerId] = useState('');
   const [bulkStatusId, setBulkStatusId] = useState('');
@@ -120,12 +125,13 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     if (dateTo) p.set('date_to', dateTo);
     if (search) p.set('search', search);
     if (onlyMine) p.set('only_mine', 'true');
+    if (onlyBreached && !isClient) p.set('sla_breached', 'true');
     p.set('sort_by', sortBy);
     p.set('sort_dir', sortDir);
     p.set('page', String(page));
     p.set('page_size', String(pageSize));
     return p.toString();
-  }, [effectiveProjectId, lockedProjectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, sortBy, sortDir, page, pageSize]);
+  }, [effectiveProjectId, lockedProjectId, spaceType, moduleId, severity, statusId, source, raisedBy, dateFrom, dateTo, search, onlyMine, onlyBreached, isClient, sortBy, sortDir, page, pageSize]);
 
   const { data: ticketsRes, isLoading } = useQuery({
     queryKey: ['tickets', queryString],
@@ -162,6 +168,7 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
     setDateFrom('');
     setDateTo('');
     setSearch('');
+    setOnlyBreached(false);
     setSortBy('serial_no');
     setSortDir('desc');
     setPage(1);
@@ -218,6 +225,33 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', position: 'relative' }}>
+          {!isClient && (
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyBreached((v) => !v);
+                setPage(1);
+              }}
+              className={onlyBreached ? 'btn-danger' : 'btn-secondary'}
+              title="Filter tickets whose SLA timer has breached"
+            >
+              <AlertOctagon size={14} />
+              <span>{onlyBreached ? 'Breached Only (On)' : 'SLA Breached'}</span>
+            </button>
+          )}
+
+          {canConfigureSla && effectiveProjectId && (
+            <button
+              type="button"
+              onClick={() => setShowSlaTimersModal(true)}
+              className="btn-secondary"
+              title="Configure universal SLA timers by severity for this project"
+            >
+              <Clock size={14} />
+              <span>SLA Timers</span>
+            </button>
+          )}
+
           <button type="button" onClick={() => setShowCharts((s) => !s)} className="btn-primary">
             <BarChart3 size={14} />
             <span>{showCharts ? 'Hide Survey Charts' : 'Survey Charts'}</span>
@@ -265,6 +299,13 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
           </a>
         </div>
       </div>
+
+      {!isClient && (
+        <SlaBreachAlertsBanner
+          projectId={effectiveProjectId || undefined}
+          onSelectTicket={onSelectTicket}
+        />
+      )}
 
       {showCharts && chartsRes && <TicketSurveyCharts data={chartsRes} />}
 
@@ -344,6 +385,13 @@ export const FeedbackWorkspacePage: React.FC<FeedbackWorkspacePageProps> = ({
           projects={projects}
           selectedIds={selectedIds}
           onClose={() => setShowMeetingModal(false)}
+        />
+      )}
+
+      {showSlaTimersModal && effectiveProjectId && (
+        <SlaTimersModal
+          projectId={effectiveProjectId}
+          onClose={() => setShowSlaTimersModal(false)}
         />
       )}
     </div>

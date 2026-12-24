@@ -2,6 +2,16 @@ import type { SpaceType } from './projects';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 
+export interface TicketSlaState {
+  enabled: boolean;
+  minutes?: number | null;
+  due_at?: string | null;
+  breached_at?: string | null;
+  is_breached: boolean;
+  status: 'none' | 'active' | 'breached' | 'met' | 'closed_breached';
+  remaining_seconds?: number;
+}
+
 export interface TicketRow {
   id: string;
   serial_no: number;
@@ -45,6 +55,7 @@ export interface TicketRow {
     scan_verdict: string;
     is_resolution_proof: boolean;
   }>;
+  sla?: TicketSlaState | null;
   aging_minutes: number;
   created_at: string;
   updated_at: string;
