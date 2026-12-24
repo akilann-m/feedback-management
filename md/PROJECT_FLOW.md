@@ -118,6 +118,7 @@ Workflow statuses stored in PostgreSQL enforce consistent validation rules at th
 - **`is_aging`:** Controls whether open-duration timers continue ticking while waiting on external clarification.
 - **`client_label`:** Displays clear non-technical labels to clients (e.g., mapping *Fixing in Progress* -> *In Progress*).
 - **`auto_close_hours`:** Enables the background ARQ worker to move untouched `Released` tickets to `Closed` automatically after the configured window (e.g., 72 hours).
+- **SLA Timers & Breach Alerts:** Admins can configure `Critical / High / Medium / Low` SLA durations per project and attach an **SLA** timer directly inside the Raise Ticket modal or Ticket Detail Drawer. Live countdown badges run in staff views, and if an open ticket is not closed before `sla_due_at`, red **`BREACHED`** alerts appear across Developer and Admin workspaces (`GET /tickets/sla-alerts`), remaining hidden from Client portals.
 
 ---
 

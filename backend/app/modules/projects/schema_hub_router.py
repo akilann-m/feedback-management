@@ -1,4 +1,5 @@
 from __future__ import annotations
+import datetime
 import uuid
 from typing import Dict, List, Optional
 
@@ -26,7 +27,7 @@ from app.models import (
     WorkflowStatus,
 )
 
-from .serializers import clean_health_summary, get_project_or_404, serialize_status
+from .serializers import clean_health_summary, get_project_or_404, resolve_project_sla_minutes, serialize_status
 
 router = APIRouter()
 
@@ -102,7 +103,10 @@ async def get_ticket_raising_schema(
             "can_assign_owner": "ticket:assign" in perms or "ticket:assign_juniors" in perms or form_mode in ("business_support", "admin"),
             "can_mark_internal_only": form_mode != "client",
             "can_set_deadline": form_mode != "client",
+            "can_set_sla": form_mode == "admin" or "project:configure" in perms or "ticket:triage" in perms,
+            "can_configure_sla": form_mode == "admin" or "project:configure" in perms,
         },
+        "sla_minutes": None if form_mode == "client" else resolve_project_sla_minutes(proj),
         "modules": [
             {"id": str(m.id), "name": m.name, "visibility": m.visibility, "description": m.description}
             for m in mods
@@ -161,11 +165,15 @@ async def get_business_support_hub(
         ).all():
             teams_by_proj[pid].append(tname)
 
+        now = datetime.datetime.now(datetime.timezone.utc)
         for p in projects:
             p_tickets = [(t, ws) for t, ws in tickets if t.project_id == p.id]
             open_cnt = sum(1 for _, ws in p_tickets if not ws.is_closed)
             closed_cnt = sum(1 for _, ws in p_tickets if ws.is_closed)
             blocked_cnt = sum(1 for t, ws in p_tickets if not ws.is_closed and t.is_blocked)
+            breached_cnt = sum(
+                1 for t, ws in p_tickets if not ws.is_closed and t.sla_due_at is not None and t.sla_due_at <= now
+            )
             needs_translation = sum(1 for t, ws in p_tickets if not ws.is_closed and not t.bs_translated_brief and t.raised_by_perspective == "client")
             p_meetings = [m for m in meetings if m.project_id == p.id][:2]
 
@@ -184,6 +192,7 @@ async def get_business_support_hub(
                     "open": open_cnt,
                     "closed": closed_cnt,
                     "blocked": blocked_cnt,
+                    "sla_breached": breached_cnt,
                     "needs_translation": needs_translation,
                 },
                 "recent_meetings": [

@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { TicketRow } from '../../api/tickets';
 import { useListRowRipple } from '../../lib/motion';
+import { useLiveNow } from '../../lib/sla';
+import { SlaBadge } from '../../components/SlaControls';
 
 interface Props {
   isClient: boolean;
@@ -29,6 +31,8 @@ export const TicketTable: React.FC<Props> = ({
   onSelectTicket,
 }) => {
   const tableRef = useListRowRipple('tbody tr', [tickets.length, sortBy, sortDir]);
+  const hasActiveSla = !isClient && tickets.some((t) => t.sla?.enabled && !t.status.is_closed);
+  const nowMs = useLiveNow(hasActiveSla, 1000);
 
   const renderSortHeader = (label: string, field: string, minWidth?: string) => {
     const active = sortBy === field;
@@ -182,12 +186,15 @@ export const TicketTable: React.FC<Props> = ({
                 )}
                 {visibleCols.includes('status') && (
                   <td>
-                    <span className={`badge ${t.status.is_closed ? 'badge-resolved' : 'badge-progress'}`}>
-                      {t.status.name}
-                    </span>
-                    {t.is_blocked && !isClient && (
-                      <div style={{ fontSize: '10.5px', color: '#ef4444', marginTop: '3px', fontWeight: 600 }}>BLOCKED</div>
-                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                      <span className={`badge ${t.status.is_closed ? 'badge-resolved' : 'badge-progress'}`}>
+                        {t.status.name}
+                      </span>
+                      {!isClient && <SlaBadge sla={t.sla} isClosed={t.status.is_closed} nowMs={nowMs} />}
+                      {t.is_blocked && !isClient && (
+                        <div style={{ fontSize: '10.5px', color: '#ef4444', fontWeight: 600 }}>BLOCKED</div>
+                      )}
+                    </div>
                   </td>
                 )}
                 {visibleCols.includes('deadline') && (

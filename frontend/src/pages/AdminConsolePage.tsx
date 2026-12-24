@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, FolderPlus, Trash2, X } from 'lucide-react';
 import { apiFetch, ProjectItem } from '../lib/api';
 import { useModalEntrance, useStaggerEntrance } from '../lib/motion';
+import { SlaBreachAlertsBanner } from '../features/tickets/SlaBreachAlertsBanner';
 
-export const AdminConsolePage: React.FC = () => {
+export const AdminConsolePage: React.FC<{ onSelectTicket?: (id: string) => void }> = ({ onSelectTicket }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [spaceFilter, setSpaceFilter] = useState<'all' | 'external' | 'internal'>('all');
@@ -88,6 +89,8 @@ export const AdminConsolePage: React.FC = () => {
         </div>
       </div>
 
+      <SlaBreachAlertsBanner onSelectTicket={onSelectTicket} onOpenProject={(slug) => openProject(slug)} />
+
       {projects.length === 0 ? (
         <div className="ops-card adm-anim" style={{ textAlign: 'center', padding: '42px 24px' }}>
           <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>No projects yet</div>
@@ -152,9 +155,18 @@ export const AdminConsolePage: React.FC = () => {
                 Teams: <strong>{p.teams.map((t) => t.name).join(', ') || 'None yet'}</strong>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
-                <span>Open: <strong>{p.stats.open}</strong> · Blocked: <strong style={{ color: p.stats.blocked > 0 ? 'var(--urgent-dot)' : 'inherit' }}>{p.stats.blocked}</strong></span>
-                <span style={{ color: 'var(--text-subtle)' }}>{p.stats.closed} closed</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+                <span>
+                  Open: <strong>{p.stats.open}</strong> · Blocked: <strong style={{ color: p.stats.blocked > 0 ? 'var(--urgent-dot)' : 'inherit' }}>{p.stats.blocked}</strong>
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {(p.stats.sla_breached || 0) > 0 && (
+                    <span className="badge badge-breached" style={{ fontSize: '10px', padding: '2px 7px' }}>
+                      {p.stats.sla_breached} BREACHED
+                    </span>
+                  )}
+                  <span style={{ color: 'var(--text-subtle)' }}>{p.stats.closed} closed</span>
+                </div>
               </div>
             </div>
           ))}

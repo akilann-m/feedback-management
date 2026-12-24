@@ -13,7 +13,8 @@ export interface ProjectItem {
   status: string;
   health_summary?: string | null;
   custom_settings: Record<string, unknown>;
-  stats: { total: number; open: number; blocked: number; closed: number; needs_translation?: number };
+  sla_minutes?: Record<Severity, number> | null;
+  stats: { total: number; open: number; blocked: number; closed: number; needs_translation?: number; sla_breached?: number };
   teams: Array<{ id: string; name: string; team_type: string }>;
   recent_meetings?: Array<{ id: string; title: string; meeting_date: string; summary: string; attendees: string[] }>;
   effective_role?: string;

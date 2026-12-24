@@ -1,9 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X, Send, Paperclip, Download, ShieldAlert, Save, Trash2, Calendar } from 'lucide-react';
+import { X, Send, Paperclip, Download, ShieldAlert, Save, Trash2, Calendar, Clock, AlertOctagon } from 'lucide-react';
 import { apiFetch, Severity, TicketRow, WorkflowStatusItem } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useModalEntrance } from '../lib/motion';
+import {
+  computeLiveSlaState,
+  formatMinutesLabel,
+  inferBestUnit,
+  minutesToUnitValue,
+  type SlaUnit,
+  unitValueToMinutes,
+  useLiveNow,
+} from '../lib/sla';
+import { SlaBadge, SlaTimerInput } from './SlaControls';
 
 interface TicketDetailDrawerProps {
   ticketId: string;
@@ -35,6 +45,8 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
         categories: Array<{ id: string; name: string }>;
         statuses: WorkflowStatusItem[];
         assignable_users: Array<{ id: string; name: string; role: string }>;
+        sla_minutes?: Record<Severity, number> | null;
+        capabilities?: { can_set_sla?: boolean };
       }>(`/projects/${ticket!.project.id}/ticket-schema`),
     enabled: Boolean(ticket?.project.id),
   });
@@ -45,6 +57,9 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
   const [severity, setSeverity] = useState<Severity>('medium');
   const [ownerId, setOwnerId] = useState('');
   const [deadlineDate, setDeadlineDate] = useState('');
+  const [slaEnabled, setSlaEnabled] = useState(false);
+  const [slaValueInput, setSlaValueInput] = useState('');
+  const [slaUnitInput, setSlaUnitInput] = useState<SlaUnit>('hours');
   const [bsBrief, setBsBrief] = useState('');
   const [remarks, setRemarks] = useState('');
   const [clientNote, setClientNote] = useState('');
@@ -63,6 +78,10 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
       setSeverity(ticket.severity);
       setOwnerId(ticket.action_owner?.id || '');
       setDeadlineDate(ticket.deadline_date || '');
+      setSlaEnabled(Boolean(ticket.sla?.enabled));
+      const bestUnit = inferBestUnit([ticket.sla?.minutes]);
+      setSlaUnitInput(bestUnit);
+      setSlaValueInput(minutesToUnitValue(ticket.sla?.minutes, bestUnit));
       setBsBrief(ticket.bs_translated_brief || '');
       setRemarks(ticket.remarks || '');
       setClientNote(ticket.client_status_note || '');
@@ -71,11 +90,17 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
     }
   }, [ticket]);
 
+  const nowMs = useLiveNow(Boolean(!isClient && ticket?.sla?.enabled && !ticket?.status.is_closed), 1000);
+  const liveSla = ticket && !isClient ? computeLiveSlaState(ticket.sla, ticket.status.is_closed, nowMs) : null;
+
   const handleSaveTriage = async () => {
     if (!ticket) return;
     setError('');
     setSaving(true);
     try {
+      const canSetSla = Boolean(schema?.capabilities?.can_set_sla);
+      const parsedSlaMins = unitValueToMinutes(slaValueInput, slaUnitInput);
+      const sevSlaMins = schema?.sla_minutes?.[severity] ?? null;
       await apiFetch(`/tickets/${ticket.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -85,6 +110,16 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
           severity,
           action_owner_id: ownerId || undefined,
           deadline_date: deadlineDate || undefined,
+          ...(canSetSla
+            ? slaEnabled
+              ? {
+                  sla_enabled: true,
+                  sla_minutes: parsedSlaMins ?? sevSlaMins ?? undefined,
+                }
+              : ticket.sla?.enabled
+              ? { sla_enabled: false }
+              : {}
+            : {}),
           bs_translated_brief: bsBrief,
           remarks,
           client_status_note: clientNote,
@@ -94,6 +129,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
       });
       await refetch();
       await queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      await queryClient.invalidateQueries({ queryKey: ['sla-alerts'] });
       await queryClient.invalidateQueries({ queryKey: ['project-detail'] });
       await queryClient.invalidateQueries({ queryKey: ['bs-hub'] });
       onChanged?.();
@@ -205,6 +241,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
                   {ticket.is_blocked && !isClient && (
                     <span className="badge badge-critical">BLOCKED</span>
                   )}
+                  {!isClient && <SlaBadge sla={ticket.sla} isClosed={ticket.status.is_closed} nowMs={nowMs} />}
                 </div>
                 <h2 style={{ fontSize: '17px', fontWeight: 700 }}>{ticket.subject}</h2>
                 <div style={{ fontSize: '12px', color: 'var(--text-subtle)', marginTop: '2px' }}>
@@ -228,6 +265,19 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
             {error && (
               <div style={{ margin: '12px 24px 0', padding: '10px 12px', borderRadius: '6px', backgroundColor: 'var(--urgent-bg)', color: 'var(--urgent-text)', fontSize: '12.5px' }}>
                 {error}
+              </div>
+            )}
+
+            {liveSla?.isBreached && (
+              <div
+                className="sla-alert-banner"
+                style={{ margin: '12px 24px 0', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13px' }}>
+                  <AlertOctagon size={16} color="#DC2626" />
+                  <span>SLA BREACHED — Ticket exceeded {formatMinutesLabel(ticket.sla?.minutes)} response target ({liveSla.detail})</span>
+                </div>
+                <span className="badge badge-breached">BREACHED</span>
               </div>
             )}
 
@@ -464,6 +514,49 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
                   <div>
                     <label style={{ fontSize: '11px', color: 'var(--text-subtle)', display: 'block', marginBottom: '3px' }}>Engineering / Triage Remarks</label>
                     <textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} style={{ width: '100%', padding: '8px' }} />
+                  </div>
+
+                  <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-subtle)' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: schema.capabilities?.can_set_sla ? 'pointer' : 'default', fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        disabled={!schema.capabilities?.can_set_sla}
+                        checked={slaEnabled}
+                        onChange={(e) => {
+                          setSlaEnabled(e.target.checked);
+                          if (e.target.checked && !slaValueInput && schema.sla_minutes?.[severity]) {
+                            const u = inferBestUnit([schema.sla_minutes[severity]]);
+                            setSlaUnitInput(u);
+                            setSlaValueInput(minutesToUnitValue(schema.sla_minutes[severity], u));
+                          }
+                        }}
+                      />
+                      <Clock size={14} color="var(--primary)" />
+                      <span>
+                        SLA Timer
+                        {unitValueToMinutes(slaValueInput, slaUnitInput)
+                          ? ` (${formatMinutesLabel(unitValueToMinutes(slaValueInput, slaUnitInput))})`
+                          : schema.sla_minutes?.[severity]
+                          ? ` (${severity.toUpperCase()}: ${formatMinutesLabel(schema.sla_minutes[severity])})`
+                          : ''}
+                      </span>
+                    </label>
+                    {slaEnabled && schema.capabilities?.can_set_sla && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
+                        <SlaTimerInput
+                          value={slaValueInput}
+                          unit={slaUnitInput}
+                          onValueChange={setSlaValueInput}
+                          onUnitChange={setSlaUnitInput}
+                          placeholder={schema.sla_minutes?.[severity] ? formatMinutesLabel(schema.sla_minutes[severity]) : 'Duration'}
+                        />
+                        {liveSla?.enabled && (
+                          <span style={{ fontSize: '11.5px', color: liveSla.isBreached ? '#DC2626' : 'var(--text-muted)', fontWeight: 600 }}>
+                            {liveSla.detail}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-subtle)' }}>

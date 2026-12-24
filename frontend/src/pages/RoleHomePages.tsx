@@ -5,6 +5,9 @@ import { Layers, Plus } from 'lucide-react';
 import { apiFetch, ProjectItem, TicketRow } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance } from '../lib/motion';
+import { useLiveNow } from '../lib/sla';
+import { SlaBadge } from '../components/SlaControls';
+import { SlaBreachAlertsBanner } from '../features/tickets/SlaBreachAlertsBanner';
 
 export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => void }> = ({
   onSelectTicket,
@@ -25,12 +28,16 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
   const myTickets = myTicketsRes?.data || [];
 
   const ref = useStaggerEntrance('.dev-anim', [projects.length, myTickets.length]);
+  const hasActiveSla = myTickets.some((t) => t.sla?.enabled && !t.status.is_closed);
+  const nowMs = useLiveNow(hasActiveSla, 1000);
 
   return (
     <div ref={ref} className="page-canvas">
       <div className="dev-anim" style={{ marginBottom: '20px' }}>
         <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Workspace</h1>
       </div>
+
+      <SlaBreachAlertsBanner onSelectTicket={onSelectTicket} />
 
       <h2 className="dev-anim" style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: '10px' }}>
         My Assigned Projects ({projects.length})
@@ -53,8 +60,15 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
               </div>
               <div style={{ fontSize: '16px', fontWeight: 700 }}>{p.name}</div>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{p.description || 'Active project workspace'}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
-                <span>Open: <strong>{p.stats.open}</strong> · Blocked: <strong style={{ color: p.stats.blocked > 0 ? '#ef4444' : 'inherit' }}>{p.stats.blocked}</strong></span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+                <span>
+                  Open: <strong>{p.stats.open}</strong> · Blocked: <strong style={{ color: p.stats.blocked > 0 ? '#ef4444' : 'inherit' }}>{p.stats.blocked}</strong>
+                  {(p.stats.sla_breached || 0) > 0 && (
+                    <span className="badge badge-breached" style={{ marginLeft: '6px', fontSize: '10px', padding: '1px 6px' }}>
+                      {p.stats.sla_breached} BREACHED
+                    </span>
+                  )}
+                </span>
                 <button type="button" className="btn-secondary" style={{ padding: '3px 9px', fontSize: '11.5px' }} onClick={() => navigate(`/projects/${p.slug || p.id}`)}>
                   Queue →
                 </button>
@@ -98,7 +112,12 @@ export const DeveloperWorkspacePage: React.FC<{ onSelectTicket: (id: string) => 
                       </div>
                     )}
                   </td>
-                  <td><span className="badge badge-progress">{t.status.name}</span></td>
+                  <td>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                      <span className="badge badge-progress">{t.status.name}</span>
+                      <SlaBadge sla={t.sla} isClosed={t.status.is_closed} nowMs={nowMs} />
+                    </div>
+                  </td>
                   <td>{t.deadline_date || '—'}</td>
                 </tr>
               ))
