@@ -8,6 +8,7 @@ import { useStaggerEntrance } from '../lib/motion';
 interface HubProjectCard {
   id: string;
   code: string;
+  slug: string;
   name: string;
   space_type: 'internal' | 'external';
   client_org_name?: string | null;
@@ -33,11 +34,15 @@ export const BusinessSupportHubPage: React.FC = () => {
   const [statusDraft, setStatusDraft] = useState('active');
 
   const { data } = useQuery({
-    queryKey: ['bs-hub'],
-    queryFn: () => apiFetch<{ projects: HubProjectCard[] }>('/dashboards/business-support'),
+    queryKey: ['bs-hub', spaceFilter],
+    queryFn: () =>
+      apiFetch<{ projects: HubProjectCard[] }>(
+        spaceFilter === 'all' ? '/dashboards/business-support' : `/dashboards/business-support?space_type=${spaceFilter}`
+      ),
+    staleTime: 0,
   });
 
-  const projects = (data?.projects || []).filter((p) => spaceFilter === 'all' || p.space_type === spaceFilter);
+  const projects = data?.projects || [];
   const animRef = useStaggerEntrance('.bs-card', [projects.length, spaceFilter]);
 
   const handleSaveHealth = async (projectId: string) => {
@@ -54,10 +59,7 @@ export const BusinessSupportHubPage: React.FC = () => {
     <div ref={animRef} className="page-canvas">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Business Support Visibility Hub</h1>
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>
-            Track all projects and dev teams in real time, translate client requirements, and publish client-ready health summaries.
-          </p>
+          <h1 style={{ fontSize: '23px', fontWeight: 700 }}>Project Pulse</h1>
         </div>
 
         <div style={{ display: 'flex', gap: '6px' }}>
@@ -76,7 +78,7 @@ export const BusinessSupportHubPage: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: '16px' }}>
         {projects.map((p) => (
-          <div key={p.id} className="ops-card bs-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div key={p.id} className="ops-card ops-card-lift bs-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
@@ -156,7 +158,7 @@ export const BusinessSupportHubPage: React.FC = () => {
                 <FolderGit2 size={13} />
                 <span>Teams: {p.teams.join(', ') || 'None assigned'}</span>
               </div>
-              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => navigate('/feedback')}>
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => navigate(`/projects/${p.slug || p.id}`)}>
                 Open Queue →
               </button>
             </div>

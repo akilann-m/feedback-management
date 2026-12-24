@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ListChecks,
@@ -11,19 +11,25 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSidebarEntrance, useTabPanelTransition } from '../lib/motion';
+import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 interface AppShellProps {
   children: React.ReactNode;
-  onRaiseTicket: () => void;
+  onRaiseTicket: (projectId?: string | null) => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) => {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const sidebarRef = useSidebarEntrance();
+  const pageRef = useTabPanelTransition(location.pathname);
 
   if (!user) return null;
 
   const archetype = user.role.dashboard_archetype;
+  const isProjectWorkspace = location.pathname.startsWith('/projects/');
 
   const navItems: Array<{ to: string; label: string; icon: React.ComponentType<any>; show: boolean }> = [
     {
@@ -36,17 +42,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       to: '/support',
       label: 'Project Pulse',
       icon: LayoutDashboard,
-      show: archetype === 'business_support' || archetype === 'admin',
+      show: archetype === 'business_support',
     },
     {
       to: '/dev',
-      label: 'Developer Workspace',
+      label: 'Workspace',
       icon: Layers,
       show: archetype === 'developer',
     },
     {
       to: '/client',
-      label: 'Client Portal',
+      label: 'Dashboard',
       icon: Users,
       show: archetype === 'client',
     },
@@ -54,7 +60,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       to: '/feedback',
       label: archetype === 'client' ? 'My Feedback' : 'Tickets',
       icon: ListChecks,
-      show: true,
+      show: archetype !== 'admin',
     },
     {
       to: '/people',
@@ -78,44 +84,45 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
   return (
     <div className="app-container">
       {/* Sidebar */}
-      <aside className="sidebar">
+      <aside ref={sidebarRef} className="sidebar">
         <div
+          className="sb-anim"
           style={{
-            padding: '18px 18px',
+            padding: '18px 18px 14px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            flexDirection: 'column',
+            gap: '12px',
             borderBottom: '1px solid var(--border-sidebar)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-            <div
+          <img
+            src={pravartakLogoLight}
+            alt="IITM Pravartak"
+            style={{
+              width: '100%',
+              maxWidth: '188px',
+              height: 'auto',
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-on-dark)' }}>
+              Opsdesk
+            </span>
+            <span
               style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '7px',
-                backgroundColor: 'var(--primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: '10.5px',
+                fontFamily: 'JetBrains Mono, monospace',
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#DFC3A5',
+                padding: '2px 7px',
+                borderRadius: '4px',
               }}
             >
-              <Layers size={15} color="#fff" />
-            </div>
-            <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-on-dark)' }}>Opsdesk</span>
+              v3.0
+            </span>
           </div>
-          <span
-            style={{
-              fontSize: '10.5px',
-              fontFamily: 'JetBrains Mono, monospace',
-              backgroundColor: 'rgba(255,255,255,0.08)',
-              color: '#94a3b8',
-              padding: '2px 6px',
-              borderRadius: '4px',
-            }}
-          >
-            v3.0
-          </span>
         </div>
 
         <nav style={{ flex: 1, padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -140,6 +147,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  className="sb-anim"
                   style={({ isActive }) => ({
                     display: 'flex',
                     alignItems: 'center',
@@ -163,6 +171,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
 
         {/* User Footer */}
         <div
+          className="sb-anim"
           style={{
             padding: '12px',
             borderTop: '1px solid var(--border-sidebar)',
@@ -251,23 +260,26 @@ export const AppShell: React.FC<AppShellProps> = ({ children, onRaiseTicket }) =
       <div className="main-wrapper">
         <header className="topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span className="badge badge-progress" style={{ textTransform: 'capitalize' }}>
-              {archetype.replace('_', ' ')} Portal
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>
-              100% Manual Tracking · Dynamic Project Scoping
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)' }}>
+              {user.role.name}
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button type="button" onClick={onRaiseTicket} className="btn-primary">
-              <Plus size={14} />
-              <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
-            </button>
-          </div>
+          {!isProjectWorkspace && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => onRaiseTicket(null)}
+                className="btn-primary"
+              >
+                <Plus size={14} />
+                <span>{archetype === 'client' ? 'Submit Feedback' : 'Raise Ticket'}</span>
+              </button>
+            </div>
+          )}
         </header>
 
-        <main style={{ flex: 1 }}>{children}</main>
+        <main ref={pageRef} style={{ flex: 1 }}>{children}</main>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 from __future__ import annotations
+import asyncio
 import datetime
 import uuid
+import weakref
 from typing import Any, Dict, Optional
 
 import jwt
@@ -16,10 +18,18 @@ _redis_client: Optional[Redis] = None
 
 
 def get_redis() -> Redis:
-    """Returns a shared async Redis client."""
+    """Returns a shared async Redis client with connection pooling and timeouts."""
     global _redis_client
     if _redis_client is None:
-        _redis_client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        _redis_client = Redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            max_connections=50,
+            socket_connect_timeout=3,
+            socket_timeout=3,
+            health_check_interval=30,
+            retry_on_timeout=True,
+        )
     return _redis_client
 
 
@@ -36,6 +46,31 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
     except Exception:
         return False
+
+
+_argon2_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+def _get_argon2_semaphore() -> asyncio.Semaphore:
+    """Bounds concurrent Argon2 hashes per worker loop to prevent OOM spikes (~64 MB/hash)."""
+    loop = asyncio.get_running_loop()
+    sem = _argon2_semaphores.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(6)
+        _argon2_semaphores[loop] = sem
+    return sem
+
+
+async def hash_password_async(password: str) -> str:
+    """Runs Argon2id password hashing in a worker thread without blocking asyncio."""
+    async with _get_argon2_semaphore():
+        return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(plain_password: str, password_hash: str) -> bool:
+    """Runs Argon2id password verification in a worker thread without blocking asyncio."""
+    async with _get_argon2_semaphore():
+        return await asyncio.to_thread(verify_password, plain_password, password_hash)
 
 
 def create_token(

@@ -92,6 +92,9 @@ async def get_effective_role_and_permissions(
                 effective_role = override
 
     perms = {p.key for p in effective_role.permissions}
+    extra = (user.preferences or {}).get("granted_permissions") or []
+    if isinstance(extra, list):
+        perms.update(str(k) for k in extra if k)
     return effective_role, perms
 
 
@@ -130,7 +133,11 @@ async def check_project_permission(
         )
 
     has_global_view = "project:view_all" in perms or user.role.slug == "super_admin"
-    if not has_global_view:
+    has_space_view = (
+        (project.space_type == "internal" and "project:view_internal" in perms)
+        or (project.space_type == "external" and "project:view_external" in perms)
+    )
+    if not has_global_view and not has_space_view:
         # Must be explicitly assigned via membership or assigned team
         mem_res = await db.execute(
             select(ProjectMembership.id).where(
@@ -191,7 +198,12 @@ async def get_accessible_projects_query(db: AsyncSession, user: User):
         .join(TeamMembership, TeamMembership.team_id == ProjectTeam.team_id)
         .where(TeamMembership.user_id == user.id)
     )
-    return stmt.where(or_(Project.id.in_(member_proj_ids), Project.id.in_(team_proj_ids)))
+    conditions = [Project.id.in_(member_proj_ids), Project.id.in_(team_proj_ids)]
+    if "project:view_internal" in perms:
+        conditions.append(Project.space_type == "internal")
+    if "project:view_external" in perms:
+        conditions.append(Project.space_type == "external")
+    return stmt.where(or_(*conditions))
 
 
 def assert_hierarchy_authority(actor: User, target_role_rank: int, target_user: Optional[User] = None) -> None:

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, ShieldCheck, Layers, Sun, Moon, UserCheck, UserPlus } from 'lucide-react';
+import { LogIn, ShieldCheck, Sun, Moon, UserCheck, UserPlus } from 'lucide-react';
 import { apiFetch, Archetype, UserProfile } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useStaggerEntrance } from '../lib/motion';
+import pravartakLogo from '../assets/pravartak-logo.png';
+import pravartakLogoLight from '../assets/pravartak-logo-light.png';
 
 export const defaultRouteForArchetype = (archetype: Archetype): string => {
   switch (archetype) {
@@ -128,25 +130,16 @@ export const LoginPage: React.FC = () => {
       }}
     >
       <div className="ops-card login-anim" style={{ width: '100%', maxWidth: '470px', padding: '32px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '10px',
-                backgroundColor: 'var(--primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#FCF9F4',
-              }}
-            >
-              <Layers size={19} />
-            </div>
-            <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <img
+              src={theme === 'dark' ? pravartakLogoLight : pravartakLogo}
+              alt="IITM Pravartak"
+              style={{ height: '42px', width: 'auto', display: 'block', objectFit: 'contain' }}
+            />
+            <div style={{ borderLeft: '1px solid var(--border-subtle)', paddingLeft: '14px' }}>
               <div style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '-0.02em' }}>Opsdesk</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Dynamic Multi-Space Ticketing</div>
+              <div style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Feedback & Issue Management</div>
             </div>
           </div>
           <button onClick={toggleTheme} className="btn-secondary" type="button" style={{ padding: '6px 10px' }}>
@@ -232,7 +225,7 @@ export const LoginPage: React.FC = () => {
               <>
                 <h1 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '4px' }}>Sign in to your workspace</h1>
                 <p style={{ fontSize: '12.5px', color: 'var(--text-subtle)', marginBottom: '18px' }}>
-                  Automatically routes to your Admin, Business Support, Developer, or Client dashboard.
+                  Enter your User ID or email address and password.
                 </p>
 
                 <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -294,7 +287,7 @@ export const LoginPage: React.FC = () => {
 
         <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: 'var(--text-subtle)' }}>
           <ShieldCheck size={14} color="var(--primary)" />
-          <span>100% manual bug tracking · Project-scoped access · ClamAV guarded</span>
+          <span>Role-scoped workspace access</span>
         </div>
       </div>
     </div>

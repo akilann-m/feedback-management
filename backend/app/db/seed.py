@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Dict, List
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Permission, Role, WorkflowStatus
@@ -14,8 +14,10 @@ PERMISSION_CATALOG: List[tuple[str, str, str]] = [
     ("project:create", "projects", "Create new internal or external projects"),
     ("project:configure", "projects", "Update project details and health summaries"),
     ("project:view_all", "projects", "View all internal and external projects without explicit membership"),
+    ("project:view_internal", "projects", "View all Internal Space projects without explicit membership"),
+    ("project:view_external", "projects", "View all External Space projects without explicit membership"),
     ("project:assign_members", "projects", "Assign teams and users down the hierarchy to projects"),
-    ("taxonomy:manage", "projects", "Create, edit, and archive per-project modules and categories"),
+    ("taxonomy:manage", "projects", "Create, edit, and delete per-project modules and categories"),
     ("status:manage", "projects", "Create and configure dynamic workflow statuses and auto-close rules"),
     ("ticket:create_client", "tickets", "Raise tickets/feedback from customer perspective"),
     ("ticket:create_internal", "tickets", "Raise internal or technical tickets"),
@@ -156,20 +158,43 @@ DEFAULT_STATUSES: List[dict] = [
 
 async def seed_initial_data(db: AsyncSession) -> None:
     """
-    Seeds ONLY system role/permission definitions and base workflow statuses.
-    Leaves projects, users, teams, tickets, meeting notes, and logs completely empty
-    so the workspace starts cleanly from scratch.
+    Seeds system role/permission definitions and base workflow statuses.
+    Also syncs any newly added Permission keys into existing deployments cleanly
+    without inserting dummy users, projects, or tickets.
     """
-    existing = await db.execute(select(Role.id).limit(1))
-    if existing.scalar_one_or_none() is not None:
-        return
+    if db.bind and db.bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(7391042)"))
 
-    perm_map: Dict[str, Permission] = {}
+    existing_perms = (await db.execute(select(Permission))).scalars().all()
+    perm_map: Dict[str, Permission] = {p.key: p for p in existing_perms}
+    perms_changed = False
     for key, cat, desc in PERMISSION_CATALOG:
-        p = Permission(key=key, category=cat, description=desc)
-        db.add(p)
-        perm_map[key] = p
-    await db.flush()
+        if key not in perm_map:
+            p = Permission(key=key, category=cat, description=desc)
+            db.add(p)
+            perm_map[key] = p
+            perms_changed = True
+    if perms_changed:
+        await db.flush()
+
+    existing_roles = (await db.execute(select(Role))).scalars().all()
+    if existing_roles:
+        # Ensure super_admin & admin always hold newly introduced space/permission keys
+        sa_role = next((r for r in existing_roles if r.slug == "super_admin"), None)
+        if sa_role and perms_changed:
+            have_keys = {p.key for p in sa_role.permissions}
+            for key, p_obj in perm_map.items():
+                if key not in have_keys:
+                    sa_role.permissions.append(p_obj)
+        admin_role = next((r for r in existing_roles if r.slug == "admin"), None)
+        if admin_role and perms_changed:
+            have_keys = {p.key for p in admin_role.permissions}
+            for key in ("project:view_internal", "project:view_external"):
+                if key in perm_map and key not in have_keys:
+                    admin_role.permissions.append(perm_map[key])
+        if perms_changed:
+            await db.commit()
+        return
 
     for preset in ROLE_PRESETS:
         r = Role(

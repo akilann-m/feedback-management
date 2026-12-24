@@ -12,9 +12,20 @@ from app.core.deps import (
     get_current_user,
     require_permission,
 )
-from app.core.security import hash_password
+from app.core.security import hash_password_async
 from app.db.session import get_db
-from app.models import Permission, Role, Team, TeamMembership, Ticket, User, WorkflowStatus
+from app.models import (
+    Permission,
+    Project,
+    ProjectMembership,
+    ProjectTeam,
+    Role,
+    Team,
+    TeamMembership,
+    Ticket,
+    User,
+    WorkflowStatus,
+)
 from app.modules.auth.router import _clean_username, _generate_unique_username
 from app.services.audit_service import record_audit
 
@@ -62,7 +73,8 @@ class UserUpdate(BaseModel):
     reports_to_id: Optional[uuid.UUID] = None
     shift: Optional[str] = None
     availability: Optional[str] = None
-    backup_assignee_id: Optional[uuid.UUID] = None
+    backup_assignee_id: Optional[str] = None
+    granted_permissions: Optional[List[str]] = None
     is_active: Optional[bool] = None
 
 
@@ -200,9 +212,49 @@ async def update_role(
     return {"status": "success", "id": str(role.id)}
 
 
+@router.delete("/roles/{role_id}")
+async def delete_role(
+    role_id: uuid.UUID,
+    actor: User = Depends(require_permission("role:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    role = (await db.execute(select(Role).where(Role.id == role_id))).scalar_one_or_none()
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    if role.is_system_default or role.slug == "super_admin":
+        raise HTTPException(status_code=400, detail="Cannot delete a system default role")
+
+    assigned_users = (
+        await db.execute(select(func.count(User.id)).where(User.role_id == role.id))
+    ).scalar_one()
+    if assigned_users > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete role '{role.name}' while {assigned_users} user(s) hold it",
+        )
+
+    for pm in (await db.execute(select(ProjectMembership).where(ProjectMembership.project_role_id == role.id))).scalars().all():
+        pm.project_role_id = None
+
+    rname = role.name
+    await db.delete(role)
+    await record_audit(
+        db,
+        actor=actor,
+        action="role.deleted",
+        entity_type="role",
+        entity_id=str(role_id),
+        what_changed=f"Deleted custom role '{rname}'",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/users")
 async def list_users(
     archetype: Optional[str] = Query(None),
+    exclude_archetype: Optional[str] = Query(None),
+    eligible_for_project_id: Optional[uuid.UUID] = Query(None),
     include_inactive: bool = Query(False),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -212,6 +264,12 @@ async def list_users(
         stmt = stmt.where(User.is_active.is_(True))
     if archetype:
         stmt = stmt.where(Role.dashboard_archetype == archetype)
+    if exclude_archetype:
+        stmt = stmt.where(Role.dashboard_archetype != exclude_archetype)
+    if eligible_for_project_id:
+        proj = (await db.execute(select(Project).where(Project.id == eligible_for_project_id))).scalar_one_or_none()
+        if proj and proj.space_type == "internal":
+            stmt = stmt.where(Role.dashboard_archetype != "client")
     stmt = stmt.order_by(Role.hierarchy_rank.desc(), User.name.asc())
     users = (await db.execute(stmt)).scalars().all()
 
@@ -243,6 +301,7 @@ async def list_users(
                 "backup_assignee_name": user_name_map.get(u.backup_assignee_id) if u.backup_assignee_id else None,
                 "active_tickets": counts.get(u.id, 0),
                 "is_active": u.is_active,
+                "granted_permissions": list((u.preferences or {}).get("granted_permissions") or []),
                 "role": {
                     "id": str(u.role.id),
                     "slug": u.role.slug,
@@ -282,7 +341,7 @@ async def create_user(
         username=username,
         email=clean_email,
         initials=initials,
-        password_hash=hash_password(payload.password),
+        password_hash=await hash_password_async(payload.password),
         role_id=target_role.id,
         seniority=payload.seniority,
         reports_to_id=payload.reports_to_id,
@@ -348,7 +407,17 @@ async def update_user(
     if payload.availability is not None:
         target.availability = payload.availability
     if payload.backup_assignee_id is not None:
-        target.backup_assignee_id = payload.backup_assignee_id
+        if payload.backup_assignee_id == "":
+            target.backup_assignee_id = None
+        else:
+            target.backup_assignee_id = uuid.UUID(payload.backup_assignee_id)
+    if payload.granted_permissions is not None:
+        valid_perms = (
+            await db.execute(select(Permission.key).where(Permission.key.in_(payload.granted_permissions)))
+        ).scalars().all()
+        prefs = dict(target.preferences or {})
+        prefs["granted_permissions"] = sorted(list(set(valid_perms)))
+        target.preferences = prefs
     if payload.is_active is not None:
         target.is_active = payload.is_active
 
@@ -364,12 +433,48 @@ async def update_user(
     return {"status": "success"}
 
 
+@router.delete("/users/{user_id}")
+async def delete_user(
+    user_id: uuid.UUID,
+    actor: User = Depends(require_permission("user:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == actor.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    if target.role.slug == "super_admin":
+        raise HTTPException(status_code=400, detail="Cannot delete Super Admin account")
+
+    assert_hierarchy_authority(actor, target.role.hierarchy_rank, target)
+
+    uname = target.name
+    uemail = target.email
+    await db.delete(target)
+    await record_audit(
+        db,
+        actor=actor,
+        action="user.deleted",
+        entity_type="user",
+        entity_id=str(user_id),
+        what_changed=f"Deleted user '{uname}' ({uemail})",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.get("/teams")
 async def list_teams(
+    exclude_project_id: Optional[uuid.UUID] = Query(None),
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    res = await db.execute(select(Team).where(Team.is_active.is_(True)).order_by(Team.name.asc()))
+    stmt = select(Team).where(Team.is_active.is_(True))
+    if exclude_project_id:
+        assigned_sq = select(ProjectTeam.team_id).where(ProjectTeam.project_id == exclude_project_id)
+        stmt = stmt.where(Team.id.not_in(assigned_sq))
+    res = await db.execute(stmt.order_by(Team.name.asc()))
     teams = res.scalars().all()
     return {
         "data": [
@@ -477,6 +582,30 @@ async def replace_team_members(
         entity_type="team",
         entity_id=str(team.id),
         what_changed=f"Updated roster for team '{team.name}' ({len(member_ids)} members)",
+    )
+    await db.commit()
+    return {"status": "success"}
+
+
+@router.delete("/teams/{team_id}")
+async def delete_team(
+    team_id: uuid.UUID,
+    actor: User = Depends(require_permission("team:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    team = (await db.execute(select(Team).where(Team.id == team_id))).scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    tname = team.name
+    await db.delete(team)
+    await record_audit(
+        db,
+        actor=actor,
+        action="team.deleted",
+        entity_type="team",
+        entity_id=str(team_id),
+        what_changed=f"Deleted team '{tname}'",
     )
     await db.commit()
     return {"status": "success"}

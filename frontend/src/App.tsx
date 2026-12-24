@@ -13,6 +13,7 @@ import { FeedbackWorkspacePage } from './pages/FeedbackWorkspacePage';
 import { PeopleAndTeamsPage } from './pages/PeopleAndTeamsPage';
 import { SettingsAndLogsPage } from './pages/SettingsAndLogsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -58,11 +59,12 @@ const AuthenticatedApp: React.FC = () => {
     allowed.includes(archetype) ? element : <Navigate to={homeRoute} replace />;
 
   return (
-    <AppShell onRaiseTicket={() => setRaiseModalProjectId(null)}>
+    <AppShell onRaiseTicket={(pid) => setRaiseModalProjectId(pid ?? null)}>
       <Routes>
         <Route path="/login" element={<Navigate to={homeRoute} replace />} />
         <Route path="/admin" element={guard(['admin', 'business_support'], <AdminConsolePage />)} />
-        <Route path="/support" element={guard(['admin', 'business_support'], <BusinessSupportHubPage />)} />
+        <Route path="/projects/:projectSlug" element={<ProjectDetailPage onSelectTicket={(id) => setSelectedTicketId(id)} onRaiseForProject={(pid) => setRaiseModalProjectId(pid)} />} />
+        <Route path="/support" element={guard(['business_support'], <BusinessSupportHubPage />)} />
         <Route path="/dev" element={guard(['developer'], <DeveloperWorkspacePage onSelectTicket={(id) => setSelectedTicketId(id)} />)} />
         <Route
           path="/client"
