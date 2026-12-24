@@ -42,6 +42,7 @@
 | **FR-4.3** | Deterministic Status Enforcement | Custom `workflow_statuses` (`POST/PATCH/DELETE /statuses`) enforce `requires_deadline` and `requires_remarks` before saving transitions, guard against deleting statuses referenced by tickets, and substitute `client_label` and `client_status_note` for clients. |
 | **FR-4.4** | Scoped Comment Threads | `POST/DELETE /tickets/{id}/comments` supports `client_public`, `bs_internal`, and `dev_internal` visibilities; client endpoints strip non-public comments. |
 | **FR-4.5** | Background Auto-Close Cron | ARQ worker periodically evaluates `auto_close_hours` (e.g., `Released -> Closed @ 72h`), transitions matching tickets, writes an `ARQ Automation` audit record, and dispatches status emails. |
+| **FR-4.6** | Configurable SLA Timers & Breach Alerts | Admins configure per-severity SLA timers (`critical`, `high`, `medium`, `low`) per project and toggle an **SLA** timer when raising or triaging tickets (`sla_minutes`, `sla_due_at`). Unclosed tickets whose timer expires render red **`BREACHED`** alerts (`GET /tickets/sla-alerts`) for developers and admins (hidden from clients). |
 
 ---
 
